@@ -1,6 +1,7 @@
-import 'package:file_picker/file_picker.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:student_app/core/constants/api_endpoints.dart';
@@ -41,10 +42,11 @@ class _LogTimelineEventSheetState extends State<LogTimelineEventSheet> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
 
   String _category = 'achievement';
   DateTime _selectedDate = DateTime.now();
-  PlatformFile? _pickedImage;
+  XFile? _pickedImage;
   bool _isSubmitting = false;
   String _statusText = 'Saving...';
 
@@ -87,22 +89,157 @@ class _LogTimelineEventSheetState extends State<LogTimelineEventSheet> {
     }
   }
 
-  Future<void> _pickPhoto() async {
+  Future<void> _pickFromSource(ImageSource source) async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+      final XFile? image = await _picker.pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 1600,
       );
-      if (result != null && result.files.isNotEmpty) {
-        setState(() => _pickedImage = result.files.first);
+      if (image != null && mounted) {
+        setState(() => _pickedImage = image);
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not pick image: $e')),
+          SnackBar(content: Text('Could not access ${source == ImageSource.camera ? 'camera' : 'gallery'}: $e')),
         );
       }
     }
+  }
+
+  void _showPhotoSourcePicker() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                'Add Photo',
+                style: GoogleFonts.hankenGrotesk(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF002045),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _pickFromSource(ImageSource.camera);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFEFF4FF),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.camera_alt_rounded, size: 26, color: Color(0xFF002045)),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Camera',
+                              style: GoogleFonts.inter(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: const Color(0xFF0D1C2E),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Take a photo',
+                              style: GoogleFonts.inter(fontSize: 11.5, color: const Color(0xFF545F72)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _pickFromSource(ImageSource.gallery);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFEFF4FF),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.photo_library_rounded, size: 26, color: Color(0xFF002045)),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Photos',
+                              style: GoogleFonts.inter(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: const Color(0xFF0D1C2E),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Choose from gallery',
+                              style: GoogleFonts.inter(fontSize: 11.5, color: const Color(0xFF545F72)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -114,9 +251,9 @@ class _LogTimelineEventSheetState extends State<LogTimelineEventSheet> {
     });
 
     String? uploadedUrl;
-    if (_pickedImage != null && _pickedImage!.path != null) {
+    if (_pickedImage != null) {
       final uploadRes = await ApiClient().uploadFile(
-        filePath: _pickedImage!.path!,
+        filePath: _pickedImage!.path,
         fileName: _pickedImage!.name,
         fileType: 'image',
       );
@@ -362,44 +499,66 @@ class _LogTimelineEventSheetState extends State<LogTimelineEventSheet> {
               ),
               const SizedBox(height: 14),
 
-              // Optional Photo Upload
-              InkWell(
-                onTap: _isSubmitting ? null : _pickPhoto,
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF4FF),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFC7D2FE)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.add_photo_alternate_outlined, size: 20, color: Color(0xFF002045)),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _pickedImage != null ? _pickedImage!.name : 'Attach Photo / Certificate (Optional)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: const Color(0xFF002045),
+              // Photo Preview or Camera/Gallery Picker
+              if (_pickedImage != null)
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(
+                        File(_pickedImage!.path),
+                        height: 140,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: InkWell(
+                        onTap: _isSubmitting ? null : () => setState(() => _pickedImage = null),
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            shape: BoxShape.circle,
                           ),
+                          child: const Icon(Icons.close, size: 16, color: Colors.white),
                         ),
                       ),
-                      if (_pickedImage != null)
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 18, color: Color(0xFF545F72)),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          onPressed: _isSubmitting ? null : () => setState(() => _pickedImage = null),
+                    ),
+                  ],
+                )
+              else
+                InkWell(
+                  onTap: _isSubmitting ? null : _showPhotoSourcePicker,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF4FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFC7D2FE)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.add_a_photo_outlined, size: 20, color: Color(0xFF002045)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Add Photo (Camera or Gallery)',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF002045),
+                            ),
+                          ),
                         ),
-                    ],
+                        const Icon(Icons.chevron_right, size: 18, color: Color(0xFF002045)),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(height: 20),
 
               // Save Button

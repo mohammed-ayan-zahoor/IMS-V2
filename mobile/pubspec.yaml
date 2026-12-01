@@ -30,6 +30,7 @@ dependencies:
   flutter_svg: ^2.0.10+1
   file_picker: ^8.0.7
   razorpay_flutter: ^1.4.7
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

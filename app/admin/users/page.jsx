@@ -15,6 +15,7 @@ import Select from "@/components/ui/Select";
 import MultiSelect from "@/components/ui/MultiSelect";
 import { cn } from "@/lib/utils";
 import EnrollFaceModal from "@/components/users/EnrollFaceModal";
+import PermissionsSelector, { normalizePermissions } from "@/components/shared/PermissionsSelector";
 
 // Verified: Usage of Select component is compatible with onChange(value) signature.
 export default function UserManagementPage() {
@@ -313,7 +314,7 @@ export default function UserManagementPage() {
             department: user.department?._id || user.department || "",
             designation: user.hrDetails?.designation?._id || user.hrDetails?.designation || "",
             basicSalary: user.hrDetails?.basicSalary || "",
-            permissions: user.permissions || []
+            permissions: normalizePermissions(user.permissions)
         });
         setEditingUserId(user._id);
         setIsEditing(true);
@@ -840,45 +841,12 @@ export default function UserManagementPage() {
                                 />
                             </div>
 
-                            {/* Custom Configurable Permissions Checklist */}
+                            {/* Detailed Categorized Permissions Selector */}
                             <div className="h-px bg-blue-100 w-full my-4" />
-                            <div className="space-y-3">
-                                <div className="flex items-center gap-2">
-                                    <Shield className="text-premium-blue" size={14} />
-                                    <h5 className="text-[10px] font-black uppercase tracking-[0.15em] text-slate-600">Configurable Access Permissions</h5>
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    {[
-                                        { label: "Manage notices (Post announcements)", value: "manage_notices" },
-                                        { label: "Manage exams (Create offline exams)", value: "manage_exams" },
-                                        { label: "Fee collection (Collect & record payments)", value: "manage_fees" },
-                                        { label: "Process hostel payments", value: "manage_hostel_payments" },
-                                        { label: "Generate student ID cards", value: "generate_id_cards" },
-                                        { label: "Access Front Office logs (Visitors, Calls)", value: "view_front_office" },
-                                        { label: "Manage stock & inventory (Storekeeper)", value: "manage_stock" },
-                                        { label: "Manage library (Librarian)", value: "manage_library" }
-                                    ].map(perm => (
-                                        <label key={perm.value} className="flex items-center gap-3 p-3 bg-white rounded-xl border border-slate-100 hover:border-blue-100 transition-all cursor-pointer shadow-sm">
-                                            <input
-                                                type="checkbox"
-                                                checked={formData.permissions?.includes(perm.value)}
-                                                onChange={(e) => {
-                                                    const checked = e.target.checked;
-                                                    setFormData(prev => {
-                                                        const current = prev.permissions || [];
-                                                        const next = checked 
-                                                            ? [...current, perm.value]
-                                                            : current.filter(p => p !== perm.value);
-                                                        return { ...prev, permissions: next };
-                                                    });
-                                                }}
-                                                className="rounded border-slate-300 text-premium-blue focus:ring-premium-blue h-4 w-4"
-                                            />
-                                            <span className="text-xs font-semibold text-slate-700">{perm.label}</span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
+                            <PermissionsSelector
+                                value={formData.permissions}
+                                onChange={(perms) => setFormData(prev => ({ ...prev, permissions: perms }))}
+                            />
 
                             <p className="text-[10px] text-slate-400 font-bold italic mt-4 flex items-center gap-1.5">
                                 <Shield size={10} /> Instructor can only access data for these assigned entities and permissions.

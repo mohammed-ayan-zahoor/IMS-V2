@@ -284,84 +284,93 @@ class _InstructorBatchesScreenState extends State<InstructorBatchesScreen> {
                                     const SizedBox(height: 14),
                                     const Divider(height: 1, color: Color(0xFFE2E8F0)),
                                     const SizedBox(height: 12),
-                                    Row(
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
                                       children: [
-                                        Expanded(
-                                          child: ElevatedButton.icon(
-                                            onPressed: () {
-                                              widget.onTakeAttendance?.call(batch.id);
-                                            },
-                                            icon: const Icon(Icons.fact_check_outlined, size: 15, color: Colors.white),
-                                            label: Text(
-                                              l10n?.markAttendance ?? 'Attendance',
-                                              style: GoogleFonts.inter(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: Colors.white,
-                                              ),
+                                        ElevatedButton.icon(
+                                          onPressed: () {
+                                            widget.onTakeAttendance?.call(batch.id);
+                                          },
+                                          icon: const Icon(Icons.fact_check_outlined, size: 16, color: Colors.white),
+                                          label: Text(
+                                            l10n?.markAttendance ?? 'Mark Attendance',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.inter(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
                                             ),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(0xFF002045),
-                                              elevation: 0,
-                                              padding: const EdgeInsets.symmetric(vertical: 10),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
+                                          ),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: const Color(0xFF002045),
+                                            elevation: 0,
+                                            padding: const EdgeInsets.symmetric(vertical: 11),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(8),
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: OutlinedButton.icon(
-                                            onPressed: () {
-                                              Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) => InstructorSyllabusScreen(
-                                                    initialBatchId: batch.id,
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: OutlinedButton.icon(
+                                                onPressed: () {
+                                                  Navigator.push(
+                                                    context,
+                                                    MaterialPageRoute(
+                                                      builder: (_) => InstructorSyllabusScreen(
+                                                        initialBatchId: batch.id,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                                icon: const Icon(Icons.auto_stories_outlined, size: 15, color: Color(0xFF002045)),
+                                                label: Text(
+                                                  'Syllabus',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: GoogleFonts.inter(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: const Color(0xFF002045),
                                                   ),
                                                 ),
-                                              );
-                                            },
-                                            icon: const Icon(Icons.auto_stories_outlined, size: 15, color: Color(0xFF002045)),
-                                            label: Text(
-                                              'Syllabus',
-                                              style: GoogleFonts.inter(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: const Color(0xFF002045),
+                                                style: OutlinedButton.styleFrom(
+                                                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius: BorderRadius.circular(8),
+                                                  ),
+                                                ),
                                               ),
                                             ),
-                                            style: OutlinedButton.styleFrom(
-                                              side: const BorderSide(color: Color(0xFFCBD5E1)),
-                                              padding: const EdgeInsets.symmetric(vertical: 10),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(6),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: OutlinedButton.icon(
+                                                onPressed: () => BatchRosterSheet.show(context, batch: batch),
+                                                icon: const Icon(Icons.people_alt_outlined, size: 15, color: Color(0xFF002045)),
+                                                label: Text(
+                                                  'Students',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: GoogleFonts.inter(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: const Color(0xFF002045),
+                                                  ),
+                                                ),
+                                                style: OutlinedButton.styleFrom(
+                                                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius: BorderRadius.circular(8),
+                                                  ),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: OutlinedButton.icon(
-                                            onPressed: () => BatchRosterSheet.show(context, batch: batch),
-                                            icon: const Icon(Icons.people_alt_outlined, size: 15, color: Color(0xFF002045)),
-                                            label: Text(
-                                              'Students',
-                                              style: GoogleFonts.inter(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: const Color(0xFF002045),
-                                              ),
-                                            ),
-                                            style: OutlinedButton.styleFrom(
-                                              side: const BorderSide(color: Color(0xFFCBD5E1)),
-                                              padding: const EdgeInsets.symmetric(vertical: 10),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                            ),
-                                          ),
+                                          ],
                                         ),
                                       ],
                                     ),
