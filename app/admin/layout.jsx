@@ -785,13 +785,14 @@ export default function AdminLayout({ children }) {
                 {/* Main Content Area */}
                 <main className="flex-1 overflow-hidden flex">
                     <div className={cn(
-                        "flex-1 overflow-y-auto bg-[#f9fafb] scrollbar-hide print-reset min-w-0",
-                        (pathname === "/admin/chat" || pathname === "/admin/website") ? "p-0" : isInstructorOrStaff ? "p-3 md:p-8" : "p-4 sm:p-8"
+                        "flex-1 bg-[#f9fafb] scrollbar-hide print-reset min-w-0",
+                        isDashboard ? "overflow-y-auto lg:overflow-hidden p-4 lg:p-5" : "overflow-y-auto",
+                        !isDashboard && ((pathname === "/admin/chat" || pathname === "/admin/website") ? "p-0" : isInstructorOrStaff ? "p-3 md:p-8" : "p-4 sm:p-8")
                     )}>
                         <div className={cn(
                             "animate-fade-in h-full w-full",
-                            (pathname === "/admin/chat" || pathname === "/admin/website") ? "w-full h-full" : "mx-auto space-y-8",
-                            "w-full max-w-[1760px]"
+                            (pathname === "/admin/chat" || pathname === "/admin/website" || isDashboard) ? "w-full h-full" : "mx-auto space-y-8",
+                            "w-full max-w-[1760px] mx-auto"
                         )}>
                             {isRouteDenied ? (
                                 <div className="flex-1 flex flex-col items-center justify-center min-h-[50vh] text-center p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs max-w-lg mx-auto my-12">

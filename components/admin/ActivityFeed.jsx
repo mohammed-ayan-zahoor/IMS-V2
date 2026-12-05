@@ -207,7 +207,11 @@ export default function ActivityFeed({ className }) {
                 if (res.ok) {
                     const data = await res.json();
                     if (data.activityFeed) {
-                        const processed = processAndGroupActivities(data.activityFeed);
+                        const nonNoise = data.activityFeed.filter((e) => {
+                            const act = (e.action || '').toLowerCase();
+                            return !act.includes('login') && !act.includes('student_fetch');
+                        });
+                        const processed = processAndGroupActivities(nonNoise.length > 0 ? nonNoise : data.activityFeed);
                         setActivities(processed);
                     }
                 }
@@ -226,12 +230,12 @@ export default function ActivityFeed({ className }) {
     }
 
     return (
-        <div className={cn("flex flex-col bg-white rounded-lg border border-slate-100 min-w-0 overflow-hidden", className)}>
+        <div className={cn("flex flex-col bg-white rounded-xl border border-slate-200/80 min-w-0 min-h-0 overflow-hidden", className)}>
             {/* Header */}
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
                 <div>
                     <h3 className="text-sm font-bold text-slate-900">Recent Activity</h3>
-                    <p className="text-xs text-slate-400 font-medium mt-0.5">Live audit trail & actions</p>
+                    <p className="text-[11px] text-slate-400 font-medium">Live audit trail & actions</p>
                 </div>
                 <Link href="/admin/audit-logs" className="text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors">
                     View All →
@@ -239,9 +243,9 @@ export default function ActivityFeed({ className }) {
             </div>
 
             {/* Activity Feed List */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-4 min-w-0 max-h-[340px]">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2.5 divide-y divide-slate-50 min-w-0">
                 {loading ? (
-                    <div className="py-12 text-center">
+                    <div className="py-10 text-center">
                         <div className="w-5 h-5 border-2 border-slate-200 border-t-blue-600 rounded-full animate-spin mx-auto mb-2" />
                         <p className="text-xs font-medium text-slate-400">Loading activity...</p>
                     </div>
@@ -250,11 +254,11 @@ export default function ActivityFeed({ className }) {
                         const config = ACTIVITY_CONFIG[activity.type] || ACTIVITY_CONFIG.default;
                         const Icon = config.icon;
                         return (
-                            <div key={activity.id} className="flex gap-3 items-start min-w-0 pb-3.5 border-b border-slate-50 last:border-b-0 last:pb-0">
-                                <Icon size={15} className={cn("mt-0.5 shrink-0", config.color)} />
+                            <div key={activity.id} className="flex gap-2.5 items-start min-w-0 py-2 first:pt-0.5 last:pb-0.5">
+                                <Icon size={14} className={cn("mt-0.5 shrink-0", config.color)} />
                                 
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-2 mb-0.5">
+                                    <div className="flex items-center justify-between gap-2">
                                         <h4 className="text-xs font-semibold text-slate-900 truncate">
                                             {activity.title}
                                         </h4>
@@ -262,7 +266,7 @@ export default function ActivityFeed({ className }) {
                                             {formatTime(activity.time)}
                                         </span>
                                     </div>
-                                    <p className="text-xs text-slate-500 leading-relaxed break-words">
+                                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
                                         {activity.description}
                                     </p>
                                 </div>
@@ -276,20 +280,20 @@ export default function ActivityFeed({ className }) {
                 )}
             </div>
 
-            {/* Executive Shortcuts */}
-            <div className="p-4 bg-slate-50/60 border-t border-slate-100 shrink-0 min-w-0">
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Executive Shortcuts</h4>
+            {/* Executive Shortcuts (pinned non-scrolling footer) */}
+            <div className="p-3 bg-slate-50/70 border-t border-slate-100 shrink-0 min-w-0">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Executive Shortcuts</h4>
                 <div className="grid grid-cols-2 gap-2 min-w-0">
                     {shortcuts.map((shortcut, index) => (
                         <button 
                             key={index} 
                             onClick={() => handleShortcut(shortcut.label)}
                             className={cn(
-                                "flex items-center gap-2 p-2.5 rounded-lg border border-slate-200/80 bg-white transition-[colors,transform] duration-150 cursor-pointer [@media(hover:hover)]:hover:border-slate-300 [@media(hover:hover)]:hover:shadow-xs active:scale-[0.97] group min-w-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1",
+                                "flex items-center gap-2 px-2.5 py-2 rounded-lg border border-slate-200/80 bg-white transition-[colors,transform] duration-150 cursor-pointer [@media(hover:hover)]:hover:border-slate-300 [@media(hover:hover)]:hover:shadow-xs active:scale-[0.97] group min-w-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1",
                                 shortcut.bg
                             )}
                         >
-                            <shortcut.icon size={15} className={cn("transition-transform duration-150 ease-out [@media(hover:hover)]:group-hover:scale-105 shrink-0", shortcut.color)} />
+                            <shortcut.icon size={14} className={cn("transition-transform duration-150 ease-out [@media(hover:hover)]:group-hover:scale-105 shrink-0", shortcut.color)} />
                             <span className="text-xs font-semibold text-slate-700 truncate [@media(hover:hover)]:group-hover:text-slate-900">
                                 {shortcut.label}
                             </span>
