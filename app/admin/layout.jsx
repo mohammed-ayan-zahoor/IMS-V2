@@ -453,33 +453,6 @@ export default function AdminLayout({ children }) {
     const toggleGroup = (groupLabel) => setExpandedGroup(prev => prev === groupLabel ? null : groupLabel);
     const isDashboard = pathname === "/admin/dashboard" || pathname === "/instructor/dashboard";
     
-    // Page Title Logic
-    const getPageTitle = () => {
-        if (isDashboard) return { title: "Dashboard", subtitle: "Overview and recent activity" };
-        
-        const allItems = menuGroups.flatMap(g => g.items);
-        const currentItem = allItems.find(i => pathname === i.href) || 
-                            [...allItems].sort((a, b) => b.href.length - a.href.length).find(i => pathname.startsWith(i.href + "/"));
-        
-        if (currentItem) {
-            return {
-                title: currentItem.label,
-                subtitle: `Manage your ${currentItem.label.toLowerCase()} effectively`
-            };
-        }
-        
-        // Fallback for special pages like Settings or deep routes
-        const segments = pathname.split('/').filter(Boolean);
-        const lastSegment = segments[segments.length - 1];
-        const formattedTitle = lastSegment ? lastSegment.charAt(0).toUpperCase() + lastSegment.slice(1).replace(/-/g, ' ') : "Portal";
-        
-        return { 
-            title: formattedTitle, 
-            subtitle: "Administrative access and management"
-        };
-    };
-    const { title, subtitle } = getPageTitle();
-
     const isInstructorOrStaff = ['instructor', 'staff'].includes(session?.user?.role);
 
     // Calculate the single, unambiguous active nav link (exact match beats prefix match)
@@ -514,14 +487,14 @@ export default function AdminLayout({ children }) {
 
             {/* Sidebar */}
             <aside className={cn(
-                "h-screen bg-slate-100 border-r border-[#f1f5f9] flex flex-col fixed inset-y-0 left-0 z-[90] lg:static no-print shrink-0 overflow-hidden select-none",
+                "h-screen bg-[#0B192C] text-[#CBD5E1] border-r border-[#182B47] flex flex-col fixed inset-y-0 left-0 z-[90] lg:static no-print shrink-0 overflow-hidden select-none",
                 "transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
-                isSidebarCollapsed ? "w-60 lg:w-[72px]" : "w-60 lg:w-[240px]",
+                isSidebarCollapsed ? "w-64 lg:w-[72px]" : "w-64 lg:w-[256px]",
                 isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
             )}>
                 {/* Logo Area */}
                 <div className={cn(
-                    "border-b border-slate-200/80 mb-3 shrink-0 transition-all duration-200 flex items-center relative z-30",
+                    "border-b border-[#182B47] mb-1.5 shrink-0 transition-all duration-200 flex items-center relative z-30",
                     isSidebarCollapsed ? "p-2.5 justify-center" : "p-3"
                 )}>
                     <div className="w-full min-w-0">
@@ -531,8 +504,8 @@ export default function AdminLayout({ children }) {
 
                 {/* Navigation */}
                 <nav className={cn(
-                    "flex-1 overflow-y-auto space-y-4 py-2 min-h-0",
-                    isSidebarCollapsed ? "px-2 lg:px-2" : "px-3 space-y-6"
+                    "flex-1 overflow-y-auto py-2 min-h-0",
+                    isSidebarCollapsed ? "px-2 lg:px-2 space-y-2.5" : "px-3 space-y-3"
                 )}>
                      {/* Primary Dashboard Link */}
                      <Link
@@ -540,28 +513,28 @@ export default function AdminLayout({ children }) {
                          onClick={() => setIsSidebarOpen(false)}
                          title={isSidebarCollapsed ? "Dashboard" : undefined}
                          className={cn(
-                            "flex items-center rounded-lg transition-colors duration-120 group text-[13px] relative active:scale-[0.98]",
+                            "flex items-center rounded-lg transition-colors duration-120 group text-[13.5px] uppercase tracking-wide relative active:scale-[0.98]",
                             isSidebarCollapsed ? "lg:justify-center lg:px-0 lg:py-2 px-3 py-2 gap-2.5" : "gap-2.5 px-3 py-1.5",
                             isDashboard 
-                                ? "bg-[#F2F3F5] text-[#14161A] font-semibold" 
-                                : "text-[#5F6673] hover:text-[#14161A] hover:bg-[#F7F8FA] font-normal"
+                                ? "bg-white/12 text-[#F8FAFC] font-semibold" 
+                                : "text-[#CBD5E1] hover:text-[#F8FAFC] hover:bg-white/8 font-normal"
                          )}
                      >
-                         <LayoutDashboard size={16} strokeWidth={1.5} className={cn("shrink-0 transition-colors duration-120", isDashboard ? "text-blue-600" : "text-blue-500")} />
-                         <span className={cn("truncate whitespace-nowrap", isSidebarCollapsed && "lg:hidden")}>Dashboard</span>
+                         {isSidebarCollapsed && (
+                             <LayoutDashboard size={16} strokeWidth={1.5} className={cn("hidden lg:block shrink-0 transition-colors duration-120", isDashboard ? "text-[#F8FAFC]" : "text-[#CBD5E1]")} />
+                         )}
+                         <span className={cn("truncate whitespace-nowrap", isSidebarCollapsed && "lg:hidden")}>
+                             <span className="tabular-nums text-[#94A3B8] mr-1.5">1.</span>Dashboard
+                         </span>
                      </Link>
 
                      {/* Thin separator below Dashboard in collapsed mode */}
                      {isSidebarCollapsed && (
-                         <div className="hidden lg:block border-t border-slate-200/60 my-1.5 mx-3" />
+                         <div className="hidden lg:block border-t border-[#182B47] my-1.5 mx-3" />
                      )}
 
                      {/* Groups */}
                      {menuGroups.map((group, groupIndex) => {
-                         const groupColors = ['text-blue-600', 'text-teal-600', 'text-orange-600', 'text-cyan-600', 'text-red-600', 'text-amber-600'];
-                         const itemColors = ['text-blue-500', 'text-teal-500', 'text-orange-500', 'text-cyan-500', 'text-red-500', 'text-amber-500'];
-                         const groupColor = groupColors[groupIndex % groupColors.length];
-                         const itemColor = itemColors[groupIndex % itemColors.length];
                          const isExpanded = expandedGroup === group.label;
                          const GroupIcon = group.icon || BookOpen;
                          
@@ -569,7 +542,7 @@ export default function AdminLayout({ children }) {
                          <div key={group.label} className="space-y-0.5">
                              {/* Thin separator between groups in collapsed desktop mode */}
                              {isSidebarCollapsed && groupIndex > 0 && (
-                                 <div className="hidden lg:block border-t border-slate-200/60 my-1.5 mx-3" />
+                                 <div className="hidden lg:block border-t border-[#182B47] my-1.5 mx-3" />
                              )}
 
                              {/* Group Header Button */}
@@ -577,10 +550,11 @@ export default function AdminLayout({ children }) {
                                  onClick={() => toggleGroup(group.label)}
                                  title={group.label}
                                  className={cn(
-                                     "w-full flex items-center transition-colors font-semibold group cursor-pointer active:scale-[0.98]",
+                                     "w-full flex items-center transition-colors font-semibold uppercase tracking-wide group cursor-pointer active:scale-[0.98]",
+                                     isExpanded ? "text-[#F8FAFC]" : "text-[#CBD5E1] hover:text-[#F8FAFC]",
                                      isSidebarCollapsed 
                                          ? "justify-between lg:justify-center px-3 py-1.5 lg:px-0 lg:py-1" 
-                                         : "justify-between px-3 py-1.5 text-[12px] hover:opacity-80"
+                                         : "justify-between px-3 py-1.5 text-[13px] hover:bg-white/8 rounded-lg"
                                  )}
                              >
                                  {isSidebarCollapsed ? (
@@ -588,20 +562,24 @@ export default function AdminLayout({ children }) {
                                          {/* Desktop Collapsed View: group icon badge */}
                                          <div className={cn(
                                              "hidden lg:flex w-9 h-9 rounded-lg items-center justify-center transition-all duration-150",
-                                             isExpanded ? "bg-[#F2F3F5] text-slate-900" : "hover:bg-[#F2F3F5]"
+                                             isExpanded ? "bg-white/12 text-[#F8FAFC]" : "hover:bg-white/8 text-[#CBD5E1]"
                                          )}>
-                                             <GroupIcon size={16} strokeWidth={1.5} className={cn("transition-transform duration-200", groupColor)} />
+                                             <GroupIcon size={16} strokeWidth={1.5} className="transition-transform duration-200" />
                                          </div>
                                          {/* Mobile Drawer View */}
-                                         <div className="flex lg:hidden items-center justify-between w-full text-[12px]">
-                                             <span className={groupColor}>{group.label}</span>
-                                             <ChevronRight size={14} className={cn("transition-transform duration-200 text-slate-400", isExpanded && "rotate-90")} />
+                                         <div className="flex lg:hidden items-center justify-between w-full text-[13px]">
+                                             <span>
+                                                 <span className="tabular-nums text-[#94A3B8] mr-1.5">{groupIndex + 2}.</span>{group.label}
+                                             </span>
+                                             <ChevronRight size={14} className={cn("transition-transform duration-200 text-[#94A3B8]", isExpanded && "rotate-90 text-[#F8FAFC]")} />
                                          </div>
                                      </>
                                  ) : (
                                      <>
-                                         <span className={groupColor}>{group.label}</span>
-                                         <ChevronRight size={14} className={cn("transition-transform duration-200 text-slate-400", isExpanded && "rotate-90")} />
+                                         <span>
+                                             <span className="tabular-nums text-[#94A3B8] mr-1.5">{groupIndex + 2}.</span>{group.label}
+                                         </span>
+                                         <ChevronRight size={14} className={cn("transition-transform duration-200 text-[#94A3B8]", isExpanded && "rotate-90 text-[#F8FAFC]")} />
                                      </>
                                  )}
                              </button>
@@ -618,10 +596,10 @@ export default function AdminLayout({ children }) {
                                          className={cn(
                                              "overflow-hidden space-y-0.5",
                                              !isSidebarCollapsed && "pl-2",
-                                             isSidebarCollapsed && "lg:my-1 lg:py-1 lg:border-y lg:border-slate-200 lg:bg-slate-50 lg:rounded-xl"
+                                             isSidebarCollapsed && "lg:my-1 lg:py-1 lg:border-y lg:border-[#182B47] lg:bg-[#081322] lg:rounded-xl"
                                          )}
                                      >
-                                         {group.items.map((item) => {
+                                         {group.items.map((item, itemIndex) => {
                                              const Icon = item.icon;
                                              const actualHref = item.href.startsWith("/admin") && pathname.startsWith("/instructor") 
                                                  ? item.href.replace("/admin", "/instructor") 
@@ -635,15 +613,19 @@ export default function AdminLayout({ children }) {
                                                      onClick={() => setIsSidebarOpen(false)}
                                                      title={item.label}
                                                      className={cn(
-                                                         "flex items-center rounded-lg transition-colors duration-120 group text-[13px] relative active:scale-[0.98]",
-                                                         isSidebarCollapsed ? "lg:justify-center lg:px-0 lg:py-2 px-3 py-2 gap-2.5" : "gap-2.5 px-3 py-1.5",
+                                                         "flex items-center rounded-lg transition-colors duration-120 group text-[12.5px] uppercase tracking-wide relative active:scale-[0.98]",
+                                                         isSidebarCollapsed ? "lg:justify-center lg:px-0 lg:py-2 px-3 py-1.5 gap-2.5" : "gap-2.5 px-3 py-1.5",
                                                          isActive 
-                                                             ? "bg-[#F2F3F5] text-slate-900 font-semibold" 
-                                                             : "text-slate-600 hover:text-slate-900 hover:bg-[#F7F8FA] font-normal"
+                                                             ? "bg-white/12 text-[#F8FAFC] font-semibold" 
+                                                             : "text-[#CBD5E1] hover:text-[#F8FAFC] hover:bg-white/8 font-normal"
                                                      )}
                                                  >
-                                                     <Icon size={16} strokeWidth={1.5} className={cn("shrink-0 transition-colors duration-120", isActive ? "text-blue-600" : itemColor)} />
-                                                     <span className={cn("truncate whitespace-nowrap", isSidebarCollapsed && "lg:hidden")}>{item.label}</span>
+                                                     {isSidebarCollapsed && (
+                                                         <Icon size={16} strokeWidth={1.5} className={cn("hidden lg:block shrink-0 transition-colors duration-120", isActive ? "text-[#F8FAFC]" : "text-[#CBD5E1]")} />
+                                                     )}
+                                                     <span className={cn("truncate whitespace-nowrap", isSidebarCollapsed && "lg:hidden")}>
+                                                         <span className="tabular-nums text-[#94A3B8] mr-1.5 text-[11.5px]">{groupIndex + 2}.{itemIndex + 1}</span>{item.label}
+                                                     </span>
                                                  </Link>
                                              );
                                          })}
@@ -687,55 +669,17 @@ export default function AdminLayout({ children }) {
                                 <PanelLeftClose size={18} className="text-slate-500" />
                             )}
                         </button>
-                        <div>
-                            {pathname.startsWith("/admin/reports/attendance") ? (
-                                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-[#5F6673]">
-                                    <span>Reports</span>
-                                    <span className="text-slate-300">›</span>
-                                    <span className="font-medium text-[#14161A]">Attendance</span>
-                                </nav>
-                            ) : pathname === "/admin/hr/attendance" ? (
-                                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-[#5F6673]">
-                                    <span>Human resources</span>
-                                    <span className="text-slate-300">›</span>
-                                    <span className="font-medium text-[#14161A]">Staff attendance</span>
-                                </nav>
-                            ) : pathname.startsWith("/admin/hr/payslips") ? (
-                                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-[#5F6673]">
-                                    <span>Human resources</span>
-                                    <span className="text-slate-300">›</span>
-                                    <span className="font-medium text-[#14161A]">Payslips</span>
-                                </nav>
-                            ) : pathname.startsWith("/admin/hr/leave-requests") ? (
-                                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-[#5F6673]">
-                                    <span>Human resources</span>
-                                    <span className="text-slate-300">›</span>
-                                    <span className="font-medium text-[#14161A]">Permissions & leaves</span>
-                                </nav>
-                            ) : pathname.startsWith("/admin/hr/settings") ? (
-                                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-[#5F6673]">
-                                    <span>Human resources</span>
-                                    <span className="text-slate-300">›</span>
-                                    <span className="font-medium text-[#14161A]">HR settings</span>
-                                </nav>
-                            ) : pathname.startsWith("/admin/hr/staff") ? (
-                                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-[#5F6673]">
-                                    <span>Human resources</span>
-                                    <span className="text-slate-300">›</span>
-                                    <span className="font-medium text-[#14161A]">Staff directory</span>
-                                </nav>
-                            ) : pathname.startsWith("/admin/departments") ? (
-                                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-[#5F6673]">
-                                    <span>Human resources</span>
-                                    <span className="text-slate-300">›</span>
-                                    <span className="font-medium text-[#14161A]">Departments & shifts</span>
-                                </nav>
-                            ) : (
-                                <>
-                                    <h1 className="text-base sm:text-lg font-bold text-[#111827] tracking-tight leading-tight">{title}</h1>
-                                    <p className="text-[11px] text-[#6b7280] font-medium hidden sm:block tracking-normal mt-0.5">{subtitle}</p>
-                                </>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            {session?.user?.institute?.logo && (
+                                <img
+                                    src={session.user.institute.logo}
+                                    alt={session.user.institute.name || "Institute Logo"}
+                                    className="h-8 w-auto object-contain shrink-0"
+                                />
                             )}
+                            <span className="text-sm sm:text-base font-bold text-[#111827] tracking-tight truncate">
+                                {session?.user?.institute?.name || "Quantech IMS"}
+                            </span>
                         </div>
                     </div>
 

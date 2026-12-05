@@ -195,14 +195,14 @@ export default function InstituteSwitcher({ isCollapsed = false }) {
                     "w-full flex items-center rounded-xl border transition-all duration-150 text-left group cursor-pointer outline-none",
                     isCollapsed ? "justify-center p-1.5 w-11 h-11 mx-auto" : "gap-2.5 px-2.5 py-2",
                     isOpen
-                        ? "bg-white border-slate-200 shadow-sm"
-                        : "border-transparent hover:bg-white hover:border-slate-200/80 hover:shadow-xs"
+                        ? "bg-white/12 border-white/20 shadow-sm"
+                        : "border-transparent hover:bg-white/8 hover:border-white/15"
                 )}
             >
                 {/* Logo Display */}
                 {isSwitching ? (
                     <div className="w-10 h-10 shrink-0 flex items-center justify-center">
-                        <Loader2 size={18} className="animate-spin text-blue-600" />
+                        <Loader2 size={18} className="animate-spin text-[#F8FAFC]" />
                     </div>
                 ) : activeInstitute?.logo ? (
                     <img
@@ -211,7 +211,7 @@ export default function InstituteSwitcher({ isCollapsed = false }) {
                         className="w-10 h-10 object-contain shrink-0"
                     />
                 ) : (
-                    <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 text-[13px] font-bold text-slate-800">
+                    <div className="w-10 h-10 rounded-lg bg-white/12 flex items-center justify-center shrink-0 text-[13px] font-bold text-[#F8FAFC]">
                         {getInitials(activeInstitute?.name)}
                     </div>
                 )}
@@ -220,10 +220,10 @@ export default function InstituteSwitcher({ isCollapsed = false }) {
                 {!isCollapsed && (
                     <>
                         <div className="flex-1 min-w-0">
-                            <p className="text-[13px] font-semibold text-slate-900 truncate leading-tight">
+                            <p className="text-[13px] font-semibold text-[#F8FAFC] truncate leading-tight">
                                 {activeInstitute?.name || "Select Institute"}
                             </p>
-                            <p className="text-[11px] font-medium text-slate-400 truncate mt-0.5">
+                            <p className="text-[11px] font-medium text-[#94A3B8] truncate mt-0.5">
                                 {activeInstitute?.code || "GLOBAL"}
                             </p>
                         </div>
@@ -231,8 +231,8 @@ export default function InstituteSwitcher({ isCollapsed = false }) {
                         <ChevronDown
                             size={14}
                             className={cn(
-                                "text-slate-400 transition-transform duration-200 shrink-0",
-                                isOpen && "rotate-180"
+                                "text-[#94A3B8] transition-transform duration-200 shrink-0",
+                                isOpen && "rotate-180 text-[#F8FAFC]"
                             )}
                         />
                     </>

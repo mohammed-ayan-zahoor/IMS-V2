@@ -44,6 +44,8 @@ export default function FeesPage() {
     const { data: session } = useSession();
     const { selectedSessionId } = useAcademicSession();
     const isSchool = session?.user?.institute?.type === 'SCHOOL' || session?.user?.institute?.code === 'QUANTECH';
+    const isCollege = session?.user?.institute?.type === 'COLLEGE';
+    const isClassBasedCollege = isCollege && session?.user?.institute?.settings?.structure === 'CLASS_BASED';
     const [fees, setFees] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
@@ -704,6 +706,8 @@ export default function FeesPage() {
              return;
          }
 
+         const isDegreeCollege = isCollege && !isClassBasedCollege;
+
          const dataToExport = sourceList.map(fee => {
              const baseAmount = fee.totalAmount || 0;
              const discount = fee.discount?.amount || 0;
@@ -713,10 +717,33 @@ export default function FeesPage() {
              const balanceAmount = fee.balanceAmount || 0;
              const pendingInstallment = fee.installments?.find(i => i.status === 'pending');
 
+             const courseLabel = fee.batch?.course?.name || fee.batch?.course?.code || "N/A";
+             const sectionLabel = fee.batch?.name || "N/A";
+             const academicFields = isDegreeCollege
+                 ? {
+                     "Course": courseLabel,
+                     "Semester": fee.batch?.semester ? `Sem ${fee.batch.semester}` : "N/A",
+                     "Section": sectionLabel
+                 }
+                 : isClassBasedCollege
+                     ? {
+                         "Class / Stream": courseLabel,
+                         "Section": sectionLabel
+                     }
+                     : isSchool
+                         ? {
+                             "Class": courseLabel,
+                             "Section": sectionLabel
+                         }
+                         : {
+                             "Course": courseLabel,
+                             "Batch": sectionLabel
+                         };
+
              return {
                  "Student Name": `${fee.student?.profile?.firstName || ''} ${fee.student?.profile?.lastName || ''}`.trim(),
                  "Enrollment No": fee.student?.enrollmentNumber || "N/A",
-                 "Batch": fee.batch?.name || "N/A",
+                 ...academicFields,
                  "Base Fee": baseAmount,
                  "Discount (-)": discount,
                  "Discount Reason": fee.discount?.reason || "N/A",
@@ -738,10 +765,14 @@ export default function FeesPage() {
 
          // Auto-width columns (Enterprise Polish)
          if (formatType === 'xlsx') {
+             const academicCols = isDegreeCollege
+                 ? [{ wch: 22 }, { wch: 12 }, { wch: 16 }] // Course, Semester, Section
+                 : [{ wch: 22 }, { wch: 16 }];              // Class/Stream or Course, Section/Batch
+
              worksheet["!cols"] = [
                  { wch: 25 }, // Student Name
                  { wch: 18 }, // Enrollment No
-                 { wch: 18 }, // Batch
+                 ...academicCols,
                  { wch: 12 }, // Base Fee
                  { wch: 12 }, // Discount (-)
                  { wch: 20 }, // Discount Reason
