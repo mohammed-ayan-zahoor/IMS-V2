@@ -162,20 +162,14 @@ export default function FeesPage() {
     }, [allBatches, batches, courses, loadingAllBatches]);
 
     const feeHeadOptions = useMemo(() => {
-        const options = [{ label: "-- Choose Fee Head --", value: "" }];
+        const options = [];
         if (feeHeadsList.length > 0) {
+            options.push({ label: "-- Choose Fee Head --", value: "" });
             feeHeadsList.forEach(h => {
                 options.push({ label: `${h.name} (${h.category})`, value: h._id });
             });
-        } else {
-            options.push(
-                { label: "School Uniform Set (uniform)", value: "uniform-preset" },
-                { label: "Books & Study Material (books)", value: "books-preset" },
-                { label: "Tuition Fee (tuition)", value: "tuition-preset" },
-                { label: "Annual Activity & Development (activity)", value: "activity-preset" }
-            );
         }
-        options.push({ label: "+ Custom Component Name...", value: "custom" });
+        options.push({ label: "+ Custom Fee Component...", value: "custom" });
         return options;
     }, [feeHeadsList]);
 
@@ -283,18 +277,6 @@ export default function FeesPage() {
             nameToUse = selectedHead.name;
             categoryToUse = selectedHead.category;
             headIdToSend = selectedHead._id;
-        } else if (manageHeadsData.feeHeadId === "uniform-preset") {
-            nameToUse = "School Uniform Set";
-            categoryToUse = "uniform";
-        } else if (manageHeadsData.feeHeadId === "books-preset") {
-            nameToUse = "Books & Study Material";
-            categoryToUse = "books";
-        } else if (manageHeadsData.feeHeadId === "tuition-preset") {
-            nameToUse = "Tuition Fee";
-            categoryToUse = "tuition";
-        } else if (manageHeadsData.feeHeadId === "activity-preset") {
-            nameToUse = "Annual Activity & Development";
-            categoryToUse = "activity";
         }
 
         if (!nameToUse || !nameToUse.trim()) {
@@ -1496,7 +1478,7 @@ export default function FeesPage() {
             >
                 <form onSubmit={handleBulkAssignSubmit} className="space-y-4">
                     <p className="text-xs text-slate-500">
-                        Add or remove specific fee components (such as Uniforms, Books, or Kits) for an entire class section or selective students.
+                        Add or remove custom fee components for an entire class section or selected students.
                     </p>
 
                     <div className="space-y-1.5">
@@ -1515,18 +1497,10 @@ export default function FeesPage() {
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-700">Fee Head</label>
                             <Select
-                                value={manageHeadsData.feeHeadId}
+                                value={manageHeadsData.feeHeadId || (feeHeadsList.length === 0 ? "custom" : "")}
                                 onChange={(val) => {
                                     if (val === "custom") {
                                         setManageHeadsData(prev => ({ ...prev, feeHeadId: "custom", customName: "", category: "other" }));
-                                    } else if (val === "uniform-preset") {
-                                        setManageHeadsData(prev => ({ ...prev, feeHeadId: "uniform-preset", customName: "School Uniform Set", category: "uniform" }));
-                                    } else if (val === "books-preset") {
-                                        setManageHeadsData(prev => ({ ...prev, feeHeadId: "books-preset", customName: "Books & Study Material", category: "books" }));
-                                    } else if (val === "tuition-preset") {
-                                        setManageHeadsData(prev => ({ ...prev, feeHeadId: "tuition-preset", customName: "Tuition Fee", category: "tuition" }));
-                                    } else if (val === "activity-preset") {
-                                        setManageHeadsData(prev => ({ ...prev, feeHeadId: "activity-preset", customName: "Annual Activity & Development", category: "activity" }));
                                     } else {
                                         const head = feeHeadsList.find(h => h._id === val);
                                         setManageHeadsData(prev => ({
@@ -1554,11 +1528,11 @@ export default function FeesPage() {
                         </div>
                     </div>
 
-                    {manageHeadsData.feeHeadId === "custom" && (
+                    {(manageHeadsData.feeHeadId === "custom" || (!manageHeadsData.feeHeadId && feeHeadsList.length === 0)) && (
                         <Input
                             id="customHeadName"
-                            label="Custom Component Name"
-                            placeholder="e.g. Uniform Set, Sports Blazer, Workshop Fee"
+                            label="Fee Component Name"
+                            placeholder="e.g. Lab Fee, Activity Fee, Kit Fee"
                             value={manageHeadsData.customName}
                             onChange={(e) => setManageHeadsData(prev => ({ ...prev, customName: e.target.value }))}
                             required

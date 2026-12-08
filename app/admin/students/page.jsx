@@ -243,7 +243,6 @@ const getInitialFormData = (selectedSessionId = "") => ({
 
     const [formData, setFormData] = useState(() => getInitialFormData(selectedSessionId));
 
-    const isFirstRender = useRef(true);
     const abortControllerRef = useRef(null);
 
     const activeInstId = liveInstitute?._id || session?.user?.institute?._id || session?.user?.institute?.id || (typeof session?.user?.institute === 'string' ? session?.user?.institute : '');
@@ -914,23 +913,11 @@ const getInitialFormData = (selectedSessionId = "") => ({
         }
     };
 
-    // Trigger fetch when page changes (but not filters)
-    useEffect(() => {
-        if (!isFirstRender.current) {
-            fetchStudents(pagination.page);
-        }
-    }, [pagination.page]);
-
-    // ... existing ...
-
-
-
-    // ... existing ...
-
     // Pagination helper
     const handlePageChange = (newPage) => {
-        if (newPage >= 1 && newPage <= pagination.pages) {
+        if (newPage >= 1 && newPage <= pagination.pages && newPage !== pagination.page) {
             setPagination(prev => ({ ...prev, page: newPage }));
+            fetchStudents(newPage);
         }
     };
 

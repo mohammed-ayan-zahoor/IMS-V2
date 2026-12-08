@@ -45,7 +45,8 @@ const AuditLogSchema = new Schema({
             'transport.driver.create', 'transport.driver.update', 'transport.driver.delete',
             'transport.route.create', 'transport.route.update', 'transport.route.delete',
             'transport.fee_preset.create', 'transport.fee_preset.update', 'transport.fee_preset.delete',
-            'syllabus_progress.mark', 'student.readmit', 'certificate.revoke', 'certificate.issue'
+            'syllabus_progress.mark', 'student.readmit', 'certificate.revoke', 'certificate.issue',
+            'super_admin.impersonate'
         ],
         index: true
     },

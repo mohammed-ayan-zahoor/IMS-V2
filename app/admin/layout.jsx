@@ -645,13 +645,13 @@ export default function AdminLayout({ children }) {
             )}>
                 {/* Header (Desktop View & General Header) */}
                 <header className={cn(
-                    "h-16 bg-white border-b border-[#f1f5f9] px-4 sm:px-6 flex items-center justify-between shrink-0 no-print",
+                    "h-16 bg-white border-b border-[#f1f5f9] px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0 no-print",
                     isInstructorOrStaff ? "hidden md:flex" : ""
                 )}>
-                    <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                         <button
                             onClick={() => setIsSidebarOpen(true)}
-                            className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 active:scale-95 rounded-xl transition-all duration-150 cursor-pointer"
+                            className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 active:scale-95 rounded-xl transition-all duration-150 cursor-pointer shrink-0"
                             aria-label="Toggle menu"
                         >
                             <Menu size={20} />
@@ -659,7 +659,7 @@ export default function AdminLayout({ children }) {
                         {/* Single, Canonical macOS-style Sidebar Toggle Button */}
                         <button
                             onClick={toggleSidebarCollapsed}
-                            className="hidden lg:flex items-center justify-center w-8 h-8 text-slate-500 hover:text-slate-900 hover:bg-slate-100/90 active:scale-95 rounded-lg border border-transparent hover:border-slate-200/70 transition-all duration-150 cursor-pointer"
+                            className="hidden lg:flex items-center justify-center w-8 h-8 shrink-0 text-slate-500 hover:text-slate-900 hover:bg-slate-100/90 active:scale-95 rounded-lg border border-transparent hover:border-slate-200/70 transition-all duration-150 cursor-pointer"
                             title={isSidebarCollapsed ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
                             aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                         >
@@ -669,23 +669,26 @@ export default function AdminLayout({ children }) {
                                 <PanelLeftClose size={18} className="text-slate-500" />
                             )}
                         </button>
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                             {session?.user?.institute?.logo && (
                                 <img
                                     src={session.user.institute.logo}
                                     alt={session.user.institute.name || "Institute Logo"}
-                                    className="h-8 w-auto object-contain shrink-0"
+                                    className="h-8 w-auto max-w-[140px] object-contain shrink-0"
                                 />
                             )}
-                            <span className="text-sm sm:text-base font-bold text-[#111827] tracking-tight truncate">
+                            <h1
+                                title={session?.user?.institute?.name || "Quantech IMS"}
+                                className="min-w-0 text-[15px] font-semibold text-[#111827] leading-tight line-clamp-2"
+                            >
                                 {session?.user?.institute?.name || "Quantech IMS"}
-                            </span>
+                            </h1>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 sm:gap-4">
-                        {/* Search Pill */}
-                        <div className="hidden md:block w-64 lg:w-80">
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                        {/* Search Pill (collapses to icon below xl) */}
+                        <div className="hidden md:block xl:w-72">
                             <StudentSearch />
                         </div>
 

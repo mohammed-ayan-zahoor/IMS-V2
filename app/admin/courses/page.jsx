@@ -297,9 +297,30 @@ export default function CoursesPage() {
             const url = editingCourse ? `/api/v1/courses/${editingCourse._id}` : "/api/v1/courses";
             const method = editingCourse ? "PATCH" : "POST";
 
+            const isItemized = formData.fees?.feeStructureMode === "ITEMIZED";
+            const cleanedComponents = isItemized
+                ? (formData.fees?.components || [])
+                    .filter(c => c.name && c.name.trim())
+                    .map(c => ({
+                        ...(c.feeHead ? { feeHead: c.feeHead } : {}),
+                        name: c.name.trim(),
+                        category: c.category || "other",
+                        amount: parseFloat(c.amount) || 0,
+                        isOptional: Boolean(c.isOptional)
+                    }))
+                : [];
+            const computedAmount = isItemized
+                ? cleanedComponents.reduce((sum, c) => sum + c.amount, 0)
+                : (parseFloat(formData.fees.amount) || 0);
+
             const payload = {
                 ...formData,
-                fees: { ...formData.fees, amount: parseFloat(formData.fees.amount) || 0 }
+                fees: {
+                    ...formData.fees,
+                    feeStructureMode: isItemized ? "ITEMIZED" : "BUNDLED",
+                    amount: computedAmount,
+                    components: cleanedComponents
+                }
             };
 
             if (isCollege) {
@@ -339,7 +360,7 @@ export default function CoursesPage() {
                     description: "",
                     department: "",
                     duration: { value: "", unit: "months" },
-                    fees: { amount: "", currency: "INR" },
+                    fees: { amount: "", currency: "INR", feeStructureMode: "BUNDLED", components: [] },
                     subjects: [],
                     collegeConfig: {
                         totalSemesters: 8,
@@ -564,7 +585,7 @@ export default function CoursesPage() {
                                     description: "",
                                     department: "",
                                     duration: isCollege ? { value: "48", unit: "months" } : { value: "", unit: "months" },
-                                    fees: { amount: "", currency: "INR" },
+                                    fees: { amount: "", currency: "INR", feeStructureMode: "BUNDLED", components: [] },
                                     subjects: [],
                                     collegeConfig: {
                                         totalSemesters: 8,
@@ -1424,17 +1445,15 @@ export default function CoursesPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => setFormData(prev => {
-                                                    // Auto-initialize components from availableFeeHeads if empty
-                                                    let comps = prev.fees?.components || [];
-                                                    if (comps.length === 0 && availableFeeHeads.length > 0) {
-                                                        comps = availableFeeHeads.map(h => ({
-                                                            feeHead: h._id,
-                                                            name: h.name,
-                                                            category: h.category,
-                                                            amount: ""
-                                                        }));
-                                                    }
-                                                    return { ...prev, fees: { ...prev.fees, feeStructureMode: "ITEMIZED", components: comps } };
+                                                    const comps = prev.fees?.components || [];
+                                                    return {
+                                                        ...prev,
+                                                        fees: {
+                                                            ...prev.fees,
+                                                            feeStructureMode: "ITEMIZED",
+                                                            components: comps.length > 0 ? comps : [{ name: "", category: "other", amount: "" }]
+                                                        }
+                                                    };
                                                 })}
                                                 className={cn(
                                                     "px-3 py-1 rounded-md font-medium transition-all text-xs",
@@ -1456,83 +1475,117 @@ export default function CoursesPage() {
                                             placeholder="e.g. 50000"
                                             value={formData.fees.amount}
                                             onChange={(e) => setFormData({ ...formData, fees: { ...formData.fees, amount: e.target.value } })}
-                                            helperText="Single composite fee covering tuition, materials, and all activities."
+                                            helperText="Single bundled fee covering everything for this class."
                                         />
                                     ) : (
                                         <div className="space-y-3 pt-1">
-                                            <p className="text-[11px] text-slate-500">
-                                                Enter separate fees for Tuition, Books, Uniform, or any custom fee head.
-                                            </p>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="text-[11px] text-slate-500">
+                                                    Define each fee included in this class (e.g. Base Fee, Lab Fee, Kit) and its amount.
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData(prev => ({
+                                                        ...prev,
+                                                        fees: {
+                                                            ...prev.fees,
+                                                            components: [...(prev.fees.components || []), { name: "", category: "other", amount: "" }]
+                                                        }
+                                                    }))}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-slate-200 hover:border-blue-400 text-[11px] font-semibold text-blue-600 shrink-0 transition-colors"
+                                                >
+                                                    <Plus size={12} /> Add Fee
+                                                </button>
+                                            </div>
 
-                                            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                                                {availableFeeHeads.map((head) => {
-                                                    const existingComp = (formData.fees.components || []).find(c =>
+                                            {(() => {
+                                                const quickHeads = availableFeeHeads.filter((head) =>
+                                                    !(formData.fees.components || []).some(c =>
                                                         (c.feeHead && c.feeHead.toString() === head._id.toString()) ||
                                                         (c.name && c.name.toLowerCase() === head.name.toLowerCase())
-                                                    );
-                                                    const isChecked = Boolean(existingComp);
-                                                    const currentAmt = existingComp?.amount ?? "";
+                                                    )
+                                                );
+                                                if (quickHeads.length === 0) return null;
+                                                return (
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">Quick add:</span>
+                                                        {quickHeads.map((head) => (
+                                                            <button
+                                                                key={head._id}
+                                                                type="button"
+                                                                onClick={() => setFormData(prev => {
+                                                                    const existing = (prev.fees.components || []).filter(c => c.name?.trim() || c.amount);
+                                                                    return {
+                                                                        ...prev,
+                                                                        fees: {
+                                                                            ...prev.fees,
+                                                                            components: [...existing, { feeHead: head._id, name: head.name, category: head.category, amount: "" }]
+                                                                        }
+                                                                    };
+                                                                })}
+                                                                className="px-2 py-0.5 rounded-full bg-white border border-slate-200 hover:border-blue-400 text-[11px] text-slate-700 hover:text-blue-600 transition-colors"
+                                                            >
+                                                                + {head.name}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                );
+                                            })()}
 
-                                                    return (
-                                                        <div key={head._id} className="flex items-center justify-between gap-3 p-2 bg-white border border-slate-200 rounded-lg">
-                                                            <label className="flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer select-none">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={isChecked}
-                                                                    onChange={(e) => {
-                                                                        const checked = e.target.checked;
-                                                                        setFormData(prev => {
-                                                                            const comps = prev.fees.components || [];
-                                                                            if (checked) {
-                                                                                return {
-                                                                                    ...prev,
-                                                                                    fees: {
-                                                                                        ...prev.fees,
-                                                                                        components: [...comps, { feeHead: head._id, name: head.name, category: head.category, amount: "" }]
-                                                                                    }
-                                                                                };
-                                                                            } else {
-                                                                                return {
-                                                                                    ...prev,
-                                                                                    fees: {
-                                                                                        ...prev.fees,
-                                                                                        components: comps.filter(c => (c.feeHead?.toString() !== head._id.toString()) && (c.name?.toLowerCase() !== head.name.toLowerCase()))
-                                                                                    }
-                                                                                };
-                                                                            }
-                                                                        });
-                                                                    }}
-                                                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                                                />
-                                                                <span>{head.name}</span>
-                                                                <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded uppercase font-mono">{head.category}</span>
-                                                            </label>
-
-                                                            {isChecked && (
-                                                                <div className="w-32">
-                                                                    <Input
-                                                                        type="number"
-                                                                        placeholder="Amount (₹)"
-                                                                        value={currentAmt}
-                                                                        onChange={(e) => {
-                                                                            const val = e.target.value;
-                                                                            setFormData(prev => {
-                                                                                const comps = (prev.fees.components || []).map(c => {
-                                                                                    if ((c.feeHead && c.feeHead.toString() === head._id.toString()) || (c.name?.toLowerCase() === head.name.toLowerCase())) {
-                                                                                        return { ...c, amount: val };
-                                                                                    }
-                                                                                    return c;
-                                                                                });
-                                                                                return { ...prev, fees: { ...prev.fees, components: comps } };
-                                                                            });
-                                                                        }}
-                                                                        className="h-8 text-xs py-1"
-                                                                    />
-                                                                </div>
-                                                            )}
+                                            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                                                {(formData.fees.components || []).map((comp, idx) => (
+                                                    <div key={comp.feeHead || idx} className="flex items-center gap-2 p-2 bg-white border border-slate-200 rounded-lg">
+                                                        <Input
+                                                            type="text"
+                                                            placeholder="Fee name (e.g. Base Fee, Lab Fee)"
+                                                            value={comp.name || ""}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    fees: {
+                                                                        ...prev.fees,
+                                                                        components: (prev.fees.components || []).map((c, i) => i === idx ? { ...c, name: val } : c)
+                                                                    }
+                                                                }));
+                                                            }}
+                                                            className="h-8 text-xs py-1 flex-1"
+                                                        />
+                                                        <div className="w-28 shrink-0">
+                                                            <Input
+                                                                type="number"
+                                                                min="0"
+                                                                placeholder="Amount (₹)"
+                                                                value={comp.amount ?? ""}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value;
+                                                                    setFormData(prev => ({
+                                                                        ...prev,
+                                                                        fees: {
+                                                                            ...prev.fees,
+                                                                            components: (prev.fees.components || []).map((c, i) => i === idx ? { ...c, amount: val } : c)
+                                                                        }
+                                                                    }));
+                                                                }}
+                                                                className="h-8 text-xs py-1"
+                                                            />
                                                         </div>
-                                                    );
-                                                })}
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Remove fee component"
+                                                            onClick={() => setFormData(prev => ({
+                                                                ...prev,
+                                                                fees: {
+                                                                    ...prev.fees,
+                                                                    components: (prev.fees.components || []).filter((_, i) => i !== idx)
+                                                                }
+                                                            }))}
+                                                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 transition-colors shrink-0"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </div>
+                                                ))}
                                             </div>
 
                                             {/* Calculated Total Banner */}

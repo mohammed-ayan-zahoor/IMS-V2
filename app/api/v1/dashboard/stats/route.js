@@ -198,8 +198,8 @@ export async function GET(req) {
         const activeStudentsCountPromise = User.countDocuments({ ...studentBaseQuery, status: 'ACTIVE' });
         const completedStudentsCountPromise = User.countDocuments({ ...studentBaseQuery, status: 'COMPLETED' });
         const droppedStudentsCountPromise = User.countDocuments({ ...studentBaseQuery, status: 'DROPPED' });
-        const maleStudentsCountPromise = User.countDocuments({ ...studentBaseQuery, 'profile.gender': 'Male' });
-        const femaleStudentsCountPromise = User.countDocuments({ ...studentBaseQuery, 'profile.gender': 'Female' });
+        const maleStudentsCountPromise = User.countDocuments({ ...studentBaseQuery, 'profile.gender': { $regex: /^(male|m)$/i } });
+        const femaleStudentsCountPromise = User.countDocuments({ ...studentBaseQuery, 'profile.gender': { $regex: /^(female|f)$/i } });
         const staffCountPromise = isInstructor
             ? Promise.resolve(0)
             : User.countDocuments({ ...hybridBaseQuery, role: { $in: ['admin', 'staff', 'instructor'] } });
@@ -250,6 +250,8 @@ export async function GET(req) {
                         },
                         {
                             $project: {
+                                name: 1,
+                                capacity: { $ifNull: ["$capacity", 0] },
                                 enrollmentCount: {
                                     $size: {
                                         $filter: {
@@ -270,17 +272,20 @@ export async function GET(req) {
                     _id: 1,
                     name: 1,
                     code: 1,
-                    totalStudents: { $sum: "$batchesData.enrollmentCount" }
+                    totalStudents: { $sum: "$batchesData.enrollmentCount" },
+                    totalCapacity: { $sum: "$batchesData.capacity" },
+                    batches: "$batchesData"
                 }
             },
             { $sort: { totalStudents: -1, name: 1 } }
         ]);
         
-        // 5. Recent Admissions
+        // 5. Recent Admissions (fetch 15 for scrollable panel)
         const recentAdmissionsPromise = User.find(studentBaseQuery)
-            .select('profile.firstName profile.lastName email role createdAt enrollmentNumber status')
+            .select('profile.firstName profile.lastName profile.avatar email role createdAt admissionDate admissionStd enrollmentNumber status')
             .sort({ createdAt: -1 })
-            .limit(5);
+            .limit(15)
+            .lean();
 
         // 6. Revenue Trends (Last 12 Months or All Time)
         // For display: always show last 12 months window
@@ -317,6 +322,72 @@ export async function GET(req) {
                 revenueQuery.batch = new mongoose.Types.ObjectId(); 
             }
         }
+
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+
+        const feesTodayPromise = isInstructor
+            ? Promise.resolve([])
+            : Fee.aggregate([
+                { $match: revenueQuery },
+                { $unwind: "$installments" },
+                {
+                    $match: {
+                        "installments.status": "paid",
+                        "installments.paidDate": { $gte: startOfToday }
+                    }
+                },
+                { $group: { _id: null, total: { $sum: "$installments.amount" } } }
+            ]);
+
+        const Attendance = (await import("@/models/Attendance")).default;
+        const endOfToday = new Date(startOfToday);
+        endOfToday.setHours(23, 59, 59, 999);
+        const attendanceTodayPromise = (!isInstructor && instituteType !== 'VOCATIONAL')
+            ? Attendance.aggregate([
+                { $match: { ...instituteQuery, date: { $gte: startOfToday, $lte: endOfToday } } },
+                {
+                    $project: {
+                        present: {
+                            $size: {
+                                $filter: {
+                                    input: { $ifNull: ["$records", []] },
+                                    as: "r",
+                                    cond: { $and: [{ $eq: ["$$r.status", "present"] }, { $ne: ["$$r.slot", "checkout"] }] }
+                                }
+                            }
+                        },
+                        absent: {
+                            $size: {
+                                $filter: {
+                                    input: { $ifNull: ["$records", []] },
+                                    as: "r",
+                                    cond: { $and: [{ $eq: ["$$r.status", "absent"] }, { $ne: ["$$r.slot", "checkout"] }] }
+                                }
+                            }
+                        },
+                        late: {
+                            $size: {
+                                $filter: {
+                                    input: { $ifNull: ["$records", []] },
+                                    as: "r",
+                                    cond: { $and: [{ $eq: ["$$r.status", "late"] }, { $ne: ["$$r.slot", "checkout"] }] }
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    $group: {
+                        _id: null,
+                        present: { $sum: "$present" },
+                        absent: { $sum: "$absent" },
+                        late: { $sum: "$late" },
+                        batchesMarked: { $sum: 1 }
+                    }
+                }
+            ])
+            : Promise.resolve([]);
 
         const revenueTrendsPromise = isInstructor
             ? Promise.resolve([])
@@ -373,7 +444,7 @@ export async function GET(req) {
         const getGrowth = async (model, query) => {
             const currentCount = await model.countDocuments({ ...query, createdAt: { $gte: thirtyDaysAgo } });
             const previousCount = await model.countDocuments({ ...query, createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo } });
-            if (previousCount === 0) return currentCount > 0 ? 100 : 0;
+            if (previousCount === 0 || (currentCount === 0 && previousCount > 0)) return null;
             return Math.round(((currentCount - previousCount) / previousCount) * 100);
         };
 
@@ -386,7 +457,7 @@ export async function GET(req) {
             const previous2 = await model2.countDocuments({ ...query2, createdAt: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo } });
             const previousCount = previous1 + previous2;
 
-            if (previousCount === 0) return currentCount > 0 ? 100 : 0;
+            if (previousCount === 0 || (currentCount === 0 && previousCount > 0)) return null;
             return Math.round(((currentCount - previousCount) / previousCount) * 100);
         };
 
@@ -401,8 +472,10 @@ export async function GET(req) {
             totalEnrollmentsResult, 
             enquiriesCount, 
             topCourses, 
-            recentAdmissions,
+            recentAdmissionsRaw,
             revenueTrends,
+            feesTodayResult,
+            attendanceTodayResult,
             studentGrowth,
             enquiryGrowth,
             enrollmentGrowth
@@ -419,6 +492,8 @@ export async function GET(req) {
             topCoursesPromise,
             recentAdmissionsPromise,
             revenueTrendsPromise,
+            feesTodayPromise,
+            attendanceTodayPromise,
             getGrowth(User, studentBaseQuery),
             isInstructor ? Promise.resolve(0) : getGrowthCombined(
                 Enquiry, { ...instituteQuery, status: { $ne: 'Confirmed' } }, 
@@ -450,6 +525,42 @@ export async function GET(req) {
         });
 
         const totalRevenue = formattedRevenue.reduce((sum, r) => sum + r.total, 0);
+        const feesCollectedToday = feesTodayResult[0]?.total || 0;
+
+        // Enrich recentAdmissions with program name & feePending flag
+        const recentIds = recentAdmissionsRaw.map(s => s._id);
+        let pendingFeeSet = new Set();
+        let studentProgramMap = new Map();
+        if (recentIds.length > 0) {
+            const [pendingFeesDocs, recentBatches] = await Promise.all([
+                Fee.find({ student: { $in: recentIds }, balanceAmount: { $gt: 0 }, deletedAt: null }).select('student').lean(),
+                Batch.find({ 'enrolledStudents.student': { $in: recentIds }, deletedAt: null })
+                    .populate('course', 'name code')
+                    .select('course enrolledStudents.student')
+                    .lean()
+            ]);
+            pendingFeeSet = new Set(pendingFeesDocs.map(f => f.student.toString()));
+            recentBatches.forEach(b => {
+                const cLabel = b.course?.name || b.course?.code || "";
+                if (!cLabel) return;
+                (b.enrolledStudents || []).forEach(e => {
+                    if (e.student && !studentProgramMap.has(e.student.toString())) {
+                        studentProgramMap.set(e.student.toString(), cLabel);
+                    }
+                });
+            });
+        }
+
+        const courseMap = new Map((topCourses || []).map(c => [c._id.toString(), c.name]));
+        const recentAdmissions = recentAdmissionsRaw.map(s => {
+            const sId = s._id.toString();
+            const stdProgram = s.admissionStd ? (courseMap.get(s.admissionStd.toString()) || s.admissionStd) : "";
+            return {
+                ...s,
+                program: studentProgramMap.get(sId) || stdProgram || "",
+                feePending: pendingFeeSet.has(sId)
+            };
+        });
 
         const responseData = {
             counts: {
@@ -461,6 +572,8 @@ export async function GET(req) {
                 maleStudents: maleStudentsCount,
                 femaleStudents: femaleStudentsCount,
                 coursesEnrolled: totalEnrollmentsResult[0]?.total || 0,
+                programsCount: topCourses?.length || 0,
+                feesCollectedToday,
                 staff: staffCount,
                 enquiries: enquiriesCount,
                 completionRate: totalStudentsCount > 0 ? parseFloat(((completedStudentsCount / totalStudentsCount) * 100).toFixed(2)) : 0,
@@ -472,10 +585,21 @@ export async function GET(req) {
                 enquiry: enquiryGrowth,
                 enrollment: enrollmentGrowth
             },
-            topCourses,
+            topCourses: (topCourses || []).map((c) => ({
+                _id: c._id,
+                name: c.name,
+                code: c.code,
+                totalStudents: c.totalStudents || 0,
+                totalCapacity: c.totalCapacity || 0,
+                detail: (c.batches || [])
+                    .filter((b) => b.name)
+                    .map((b) => `${b.name}: ${b.enrollmentCount || 0}`)
+                    .join(" · ")
+            })),
             recentAdmissions,
             revenueTrends: formattedRevenue,
             totalRevenue,
+            attendanceToday: attendanceTodayResult?.[0] || { present: 0, absent: 0, late: 0, batchesMarked: 0 },
             subscription: subscriptionInfo
         };
 

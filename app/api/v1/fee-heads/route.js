@@ -6,13 +6,6 @@ import FeeHead from "@/models/FeeHead";
 import { getInstituteScope } from "@/middleware/instituteScope";
 import { createAuditLog } from "@/services/auditService";
 
-const DEFAULT_FEE_HEADS = [
-    { name: "Tuition Fee", code: "TUITION", category: "tuition", isDefaultApplied: true, description: "Core academic instruction & curriculum fee" },
-    { name: "Books & Study Material", code: "BOOKS", category: "books", isDefaultApplied: true, description: "Textbooks, workbooks, stationery kit & reading materials" },
-    { name: "School Uniform Set", code: "UNIFORM", category: "uniform", isDefaultApplied: true, description: "Regular uniform set, sportswear & accessories" },
-    { name: "Annual Activity & Development", code: "ACTIVITY", category: "activity", isDefaultApplied: true, description: "Sports, annual day, library & lab usage charges" }
-];
-
 export async function GET(req) {
     try {
         const session = await getServerSession(authOptions);
@@ -23,28 +16,10 @@ export async function GET(req) {
 
         await connectDB();
 
-        let heads = await FeeHead.find({
+        const heads = await FeeHead.find({
             institute: scope.instituteId,
             deletedAt: null
         }).sort({ createdAt: 1 });
-
-        // Auto-seed default standard heads if institute has none yet
-        if (heads.length === 0) {
-            try {
-                const seedDocs = DEFAULT_FEE_HEADS.map(h => ({
-                    ...h,
-                    institute: scope.instituteId,
-                    createdBy: session.user.id
-                }));
-                heads = await FeeHead.insertMany(seedDocs);
-            } catch (seedErr) {
-                console.warn("[FeeHead GET] Auto-seed conflict (already created in parallel):", seedErr.message);
-                heads = await FeeHead.find({
-                    institute: scope.instituteId,
-                    deletedAt: null
-                }).sort({ createdAt: 1 });
-            }
-        }
 
         return NextResponse.json({ feeHeads: heads });
     } catch (error) {

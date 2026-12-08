@@ -10,6 +10,29 @@ import mongoose from 'mongoose';
 import { createAuditLog } from './auditService';
 import { connectDB } from '@/lib/mongodb';
 
+function normalizeCourseFees(fees) {
+    if (!fees || typeof fees !== 'object') return fees;
+    const isItemized = fees.feeStructureMode === 'ITEMIZED';
+    const components = isItemized && Array.isArray(fees.components)
+        ? fees.components
+            .filter((c) => c && typeof c.name === 'string' && c.name.trim())
+            .map((c) => ({
+                ...(c.feeHead ? { feeHead: c.feeHead } : {}),
+                name: c.name.trim(),
+                category: c.category || 'other',
+                amount: Math.max(0, Number(c.amount) || 0),
+                isOptional: Boolean(c.isOptional)
+            }))
+        : [];
+    const componentsSum = components.reduce((sum, c) => sum + c.amount, 0);
+    return {
+        ...fees,
+        feeStructureMode: isItemized ? 'ITEMIZED' : 'BUNDLED',
+        amount: isItemized && componentsSum > 0 ? componentsSum : Math.max(0, Number(fees.amount) || 0),
+        components
+    };
+}
+
 // Simple In-Memory Mutex for Standalone Server (locks by Course ID)
 const courseLocks = new Map();
 
@@ -63,8 +86,8 @@ export class CourseService {
             };
         }
 
-        if (data.fees?.amount !== undefined) {
-            data.fees.amount = Number(data.fees.amount) || 0;
+        if (data.fees) {
+            data.fees = normalizeCourseFees(data.fees);
         }
 
         let course;
@@ -219,8 +242,8 @@ export class CourseService {
             };
         }
 
-        if (updateData.fees?.amount !== undefined) {
-            updateData.fees.amount = Number(updateData.fees.amount) || 0;
+        if (updateData.fees) {
+            updateData.fees = normalizeCourseFees(updateData.fees);
         }
 
         if (Object.keys(updateData).length === 0) {

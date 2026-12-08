@@ -13,7 +13,6 @@ import {
     CreditCard,
     ArrowUpRight,
     TrendingUp,
-    TrendingDown,
     Trophy,
     AlertCircle,
     Clock,
@@ -32,23 +31,25 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import StudentSearch from "@/components/admin/StudentSearch";
 import InstructorMobileDashboard from "@/components/instructor/InstructorMobileDashboard";
-import ActivityFeed from "@/components/admin/ActivityFeed";
+import ProgramEnrollment from "@/components/admin/ProgramEnrollment";
+import RecentActivity from "@/components/admin/RecentActivity";
+import RecentAdmissions from "@/components/admin/RecentAdmissions";
 
-const StatCell = ({ title, value, icon: Icon, trend, trendType = "up", colorClass, iconColorClass, loading, style }) => (
-    <div className={cn("px-4 py-3 transition-colors duration-150 flex flex-col justify-between gap-2 min-w-0", colorClass)} style={style}>
+const StatCard = ({ title, value, icon: Icon, trend, trendType = "up", colorClass, iconColorClass, loading, style }) => (
+    <div className={cn("px-4 py-3 transition-colors duration-150 stat-card-enter flex flex-col justify-between gap-1.5 min-w-0", colorClass)} style={style}>
         <div className="flex justify-between items-center gap-2">
             <span className="text-[11px] font-bold tracking-wider text-slate-700 uppercase truncate">{title}</span>
-            <Icon size={16} strokeWidth={2} className={cn("shrink-0", iconColorClass)} />
+            <Icon size={15} strokeWidth={2} className={cn("shrink-0", iconColorClass)} />
         </div>
         <div className="flex items-baseline justify-between gap-2 min-w-0">
             {loading ? (
                 <div className="h-7 w-20 bg-black/[0.07] animate-pulse rounded" />
             ) : (
-                <h2 className="text-2xl font-bold text-slate-900 leading-none tracking-tight tabular-nums">{value}</h2>
+                <h2 className="text-[24px] font-bold text-slate-900 leading-none tracking-tight tabular-nums">{value}</h2>
             )}
             {loading ? (
                 <div className="h-4 w-14 bg-black/[0.07] animate-pulse rounded" />
-            ) : (
+            ) : trend ? (
                 <span className={cn(
                     "px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border shrink-0",
                     trendType === "up" ? "bg-emerald-100/90 border-emerald-300 text-emerald-800" : trendType === "down" ? "bg-rose-100/90 border-rose-300 text-rose-800" : "bg-white/80 border-slate-200 text-slate-700"
@@ -56,7 +57,7 @@ const StatCell = ({ title, value, icon: Icon, trend, trendType = "up", colorClas
                     {trendType === "up" ? <TrendingUp size={10} /> : trendType === "down" ? <TrendingUp size={10} className="rotate-180" /> : <Clock size={10} />}
                     {trend}
                 </span>
-            )}
+            ) : null}
         </div>
     </div>
 );
@@ -76,6 +77,7 @@ const getStatusBadge = (status) => {
 
 export default function AdminDashboard() {
     const [dashboardData, setDashboardData] = useState(null);
+    const [activityEvents, setActivityEvents] = useState([]);
     const [loading, setLoading] = useState(true);
     const { sessions, selectedSessionId, changeSession, loading: loadingSessions } = useAcademicSession();
     const { data: session } = useSession();
@@ -91,7 +93,6 @@ export default function AdminDashboard() {
     const [buySlots, setBuySlots] = useState(1);
     const [purchasing, setPurchasing] = useState(false);
     const [mounted, setMounted] = useState(false);
-    const [rankingFilter, setRankingFilter] = useState("top"); // "top" | "least"
     const reduceMotion = useReducedMotion();
 
     useEffect(() => {
@@ -211,6 +212,14 @@ export default function AdminDashboard() {
 
     useEffect(() => {
         fetchStats();
+        if (['admin', 'super_admin'].includes(session?.user?.role)) {
+            fetch("/api/v1/dashboard/activity")
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => {
+                    if (d?.events) setActivityEvents(d.events);
+                })
+                .catch(() => {});
+        }
         
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {
@@ -222,33 +231,49 @@ export default function AdminDashboard() {
         return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
     }, [selectedSessionId]);
 
+    const isInstructorOrStaff = ['instructor', 'staff'].includes(session?.user?.role);
+    const isAdmin = ['admin', 'super_admin'].includes(session?.user?.role);
+
+    const formatTrend = (val) => {
+        if (val === null || val === undefined) return null;
+        return `${val >= 0 ? '+' : ''}${val}%`;
+    };
+
     const stats = hasAcademicStructure ? [
         { 
             title: "ACTIVE STUDENTS", 
             value: (dashboardData?.counts?.activeStudents || 0).toLocaleString(), 
             icon: Users, 
-            trend: `${dashboardData?.trends?.student >= 0 ? '+' : ''}${dashboardData?.trends?.student || 0}%`, 
+            trend: formatTrend(dashboardData?.trends?.student), 
             trendType: (dashboardData?.trends?.student || 0) >= 0 ? "up" : "down",
-            colorClass: "bg-blue-100/70",
-            iconColorClass: "text-blue-700"
+            colorClass: "bg-blue-100/70 border-blue-300 hover:border-blue-400",
+            iconColorClass: "text-blue-700 border-blue-300"
         },
-        { 
-            title: isSchool ? "CLASSES ENROLLED" : isCollege ? "PROGRAMS ENROLLED" : "COURSES ENROLLED", 
-            value: (dashboardData?.counts?.coursesEnrolled || 0).toLocaleString(), 
+        isAdmin ? {
+            title: "FEES TODAY",
+            value: `₹${(dashboardData?.counts?.feesCollectedToday || 0).toLocaleString("en-IN")}`,
+            icon: CreditCard,
+            trend: "Collected",
+            trendType: "neutral",
+            colorClass: "bg-emerald-100/70 border-emerald-300 hover:border-emerald-400",
+            iconColorClass: "text-emerald-700 border-emerald-300"
+        } : { 
+            title: isSchool ? "CLASSES" : "PROGRAMS", 
+            value: (dashboardData?.counts?.programsCount || 0).toLocaleString(), 
             icon: BookOpen, 
-            trend: `${dashboardData?.trends?.enrollment >= 0 ? '+' : ''}${dashboardData?.trends?.enrollment || 0}%`, 
-            trendType: (dashboardData?.trends?.enrollment || 0) >= 0 ? "up" : "down",
-            colorClass: "bg-orange-100/70",
-            iconColorClass: "text-orange-700"
+            trend: null, 
+            trendType: "neutral",
+            colorClass: "bg-orange-100/70 border-orange-300 hover:border-orange-400",
+            iconColorClass: "text-orange-700 border-orange-300"
         },
         { 
             title: "ENQUIRIES", 
             value: (dashboardData?.counts?.enquiries || 0).toLocaleString(), 
             icon: MessageSquare, 
-            trend: `${dashboardData?.trends?.enquiry >= 0 ? '+' : ''}${dashboardData?.trends?.enquiry || 0}%`, 
+            trend: formatTrend(dashboardData?.trends?.enquiry), 
             trendType: (dashboardData?.trends?.enquiry || 0) >= 0 ? "up" : "down",
-            colorClass: "bg-cyan-100/70",
-            iconColorClass: "text-cyan-700"
+            colorClass: "bg-cyan-100/70 border-cyan-300 hover:border-cyan-400",
+            iconColorClass: "text-cyan-700 border-cyan-300"
         },
         { 
             title: isCollege ? "FACULTY & STAFF" : "STAFF", 
@@ -256,18 +281,18 @@ export default function AdminDashboard() {
             icon: Layers3, 
             trend: "Stable", 
             trendType: "neutral",
-            colorClass: "bg-amber-100/70",
-            iconColorClass: "text-amber-700"
+            colorClass: "bg-amber-100/70 border-amber-300 hover:border-amber-400",
+            iconColorClass: "text-amber-700 border-amber-300"
         }
     ] : [
         { 
             title: "ACTIVE STUDENTS", 
             value: (dashboardData?.counts?.activeStudents || 0).toLocaleString(), 
             icon: Users, 
-            trend: `${dashboardData?.trends?.student >= 0 ? '+' : ''}${dashboardData?.trends?.student || 0}%`, 
+            trend: formatTrend(dashboardData?.trends?.student), 
             trendType: (dashboardData?.trends?.student || 0) >= 0 ? "up" : "down",
-            colorClass: "bg-blue-100/70",
-            iconColorClass: "text-blue-700"
+            colorClass: "bg-blue-100/70 border-blue-300 hover:border-blue-400",
+            iconColorClass: "text-blue-700 border-blue-300"
         },
         { 
             title: "COMPLETED", 
@@ -277,8 +302,8 @@ export default function AdminDashboard() {
                 ? `${Math.round((dashboardData.counts.completedStudents / dashboardData.counts.totalStudents) * 100)}%`
                 : "0%",
             trendType: "neutral",
-            colorClass: "bg-teal-100/70",
-            iconColorClass: "text-teal-700"
+            colorClass: "bg-teal-100/70 border-teal-300 hover:border-teal-400",
+            iconColorClass: "text-teal-700 border-teal-300"
         },
         { 
             title: "DROPPED", 
@@ -288,26 +313,34 @@ export default function AdminDashboard() {
                 ? `${Math.round((dashboardData.counts.droppedStudents / dashboardData.counts.totalStudents) * 100)}%`
                 : "0%",
             trendType: "neutral",
-            colorClass: "bg-rose-100/70",
-            iconColorClass: "text-rose-700"
+            colorClass: "bg-rose-100/70 border-rose-300 hover:border-rose-400",
+            iconColorClass: "text-rose-700 border-rose-300"
         },
-        { 
-            title: "ENROLLMENTS", 
-            value: (dashboardData?.counts?.coursesEnrolled || 0).toLocaleString(), 
+        isAdmin ? {
+            title: "FEES TODAY",
+            value: `₹${(dashboardData?.counts?.feesCollectedToday || 0).toLocaleString("en-IN")}`,
+            icon: CreditCard,
+            trend: "Collected",
+            trendType: "neutral",
+            colorClass: "bg-orange-100/70 border-orange-300 hover:border-orange-400",
+            iconColorClass: "text-orange-700 border-orange-300"
+        } : { 
+            title: "COURSES", 
+            value: (dashboardData?.counts?.programsCount || 0).toLocaleString(), 
             icon: BookOpen, 
-            trend: `${dashboardData?.trends?.enrollment >= 0 ? '+' : ''}${dashboardData?.trends?.enrollment || 0}%`, 
-            trendType: (dashboardData?.trends?.enrollment || 0) >= 0 ? "up" : "down",
-            colorClass: "bg-orange-100/70",
-            iconColorClass: "text-orange-700"
+            trend: null, 
+            trendType: "neutral",
+            colorClass: "bg-orange-100/70 border-orange-300 hover:border-orange-400",
+            iconColorClass: "text-orange-700 border-orange-300"
         },
         { 
             title: "ENQUIRIES", 
             value: (dashboardData?.counts?.enquiries || 0).toLocaleString(), 
             icon: MessageSquare, 
-            trend: `${dashboardData?.trends?.enquiry >= 0 ? '+' : ''}${dashboardData?.trends?.enquiry || 0}%`, 
+            trend: formatTrend(dashboardData?.trends?.enquiry), 
             trendType: (dashboardData?.trends?.enquiry || 0) >= 0 ? "up" : "down",
-            colorClass: "bg-cyan-100/70",
-            iconColorClass: "text-cyan-700"
+            colorClass: "bg-cyan-100/70 border-cyan-300 hover:border-cyan-400",
+            iconColorClass: "text-cyan-700 border-cyan-300"
         },
         { 
             title: "STAFF", 
@@ -315,13 +348,10 @@ export default function AdminDashboard() {
             icon: Layers3, 
             trend: "Stable", 
             trendType: "neutral",
-            colorClass: "bg-amber-100/70",
-            iconColorClass: "text-amber-700"
+            colorClass: "bg-amber-100/70 border-amber-300 hover:border-amber-400",
+            iconColorClass: "text-amber-700 border-amber-300"
         }
     ];
-
-    const isInstructorOrStaff = ['instructor', 'staff'].includes(session?.user?.role);
-    const isAdmin = ['admin', 'super_admin'].includes(session?.user?.role);
 
     return (
         <>
@@ -452,13 +482,13 @@ export default function AdminDashboard() {
                     document.body
                 )}
 
-                {/* Consolidated 4-Part / 6-Part KPI Container */}
+                {/* Consolidated Joined Pastel KPI Strip */}
                 <div className={cn(
-                    "bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden shrink-0 grid divide-y sm:divide-y-0 sm:divide-x divide-slate-100",
-                    hasAcademicStructure ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-6"
+                    "grid shrink-0 rounded-xl border border-slate-200/80 overflow-hidden bg-white divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70",
+                    hasAcademicStructure ? "grid-cols-2 xl:grid-cols-4" : "grid-cols-2 md:grid-cols-3 xl:grid-cols-6"
                 )}>
                     {stats.map((stat, index) => (
-                        <StatCell key={stat.title} {...stat} loading={loading} style={{ '--index': index }} />
+                        <StatCard key={stat.title} {...stat} loading={loading} style={{ '--index': index }} />
                     ))}
                 </div>
 
@@ -514,7 +544,7 @@ export default function AdminDashboard() {
                                         setBuySlots(1);
                                         setIsBuyModalOpen(true);
                                     }}
-                                    className="text-[10px] font-bold text-white bg-slate-900 hover:bg-slate-800 active:scale-[0.97] px-2.5 py-1.5 rounded-lg transition-[colors,transform] duration-150 uppercase tracking-wider cursor-pointer"
+                                    className="text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 active:scale-[0.97] px-2.5 py-1 rounded-lg transition-[colors,transform] duration-150 cursor-pointer"
                                 >
                                     Buy Slots
                                 </button>
@@ -529,187 +559,106 @@ export default function AdminDashboard() {
                     <div className={cn("flex flex-col gap-3.5 min-h-0", isAdmin ? "xl:col-span-8" : "xl:col-span-12")}>
                         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
                             {/* Admissions List */}
-                            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col min-h-0">
-                                <div className="px-4 py-3 border-b border-slate-100 shrink-0">
-                                    <h3 className="text-sm font-bold text-slate-900">Recent Admissions</h3>
-                                    <p className="text-[11px] text-slate-400 font-medium">Chronological list of newly enrolled students</p>
-                                </div>
-                                <div className="divide-y divide-slate-50 flex-1 min-h-0 overflow-y-auto">
-                                    {loading ? (
-                                        Array(5).fill(0).map((_, i) => (
-                                            <div key={i} className="h-11 bg-slate-50/50 animate-pulse mx-4 my-2 rounded" />
-                                        ))
-                                    ) : dashboardData?.recentAdmissions?.length > 0 ? (
-                                        dashboardData.recentAdmissions.map((student) => (
-                                            <div 
-                                                key={student._id} 
-                                                className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50/60 transition-colors cursor-default"
-                                            >
-                                                <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center font-bold text-xs shrink-0 border border-slate-200/60">
-                                                    {student.profile?.firstName?.[0]}
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                                                    <p className="text-xs font-bold text-slate-900 truncate">
-                                                        {student.profile?.firstName} {student.profile?.lastName}
-                                                    </p>
-                                                    <p className="text-[10px] text-slate-400 font-mono">#{student.enrollmentNumber}</p>
-                                                </div>
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    {getStatusBadge(student.status || 'ACTIVE')}
-                                                </div>
-                                            </div>
-                                        ))
-                                    ) : (
-                                        <div className="py-12 text-center text-xs text-slate-400">No admissions found.</div>
-                                    )}
-                                </div>
-                                {dashboardData?.recentAdmissions?.length > 0 && (
-                                    <div className="px-4 py-2.5 border-t border-slate-100 bg-[#f9fafb] text-center shrink-0">
-                                        <Link href="/admin/students" className="text-xs font-bold text-slate-700 hover:text-slate-900 transition-colors">View All Students →</Link>
-                                    </div>
-                                )}
-                            </div>
+                            <RecentAdmissions
+                                items={(dashboardData?.recentAdmissions || []).map(s => ({
+                                    id: s._id,
+                                    name: `${s.profile?.firstName || ''} ${s.profile?.lastName || ''}`.trim() || s.email || 'Student',
+                                    studentId: s.enrollmentNumber || '—',
+                                    program: s.program || '',
+                                    admittedAt: s.admissionDate || s.createdAt,
+                                    photoUrl: s.profile?.avatar || null,
+                                    status: s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase() : 'Active',
+                                    feePending: Boolean(s.feePending)
+                                }))}
+                                total={dashboardData?.counts?.totalStudents ?? dashboardData?.counts?.activeStudents}
+                            />
 
-                            {/* Course / Class Rankings with Top/Least Toggle */}
-                            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col min-h-0">
-                                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
-                                    <div>
-                                        <h3 className="text-sm font-bold text-slate-900">
-                                            {rankingFilter === "top" 
-                                                ? (isSchool ? "Top Performing Classes" : isCollege ? "Top Performing Programs" : "Top Performing Courses")
-                                                : (isSchool ? "Least Performing Classes" : isCollege ? "Least Performing Programs" : "Least Performing Courses")
-                                            }
-                                        </h3>
-                                        <p className="text-[11px] text-slate-400 font-medium">
-                                            {rankingFilter === "top" ? "Ranked by highest seat occupancy" : "Ranked by lowest seat occupancy"}
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-md shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => setRankingFilter("top")}
-                                            className={cn(
-                                                "px-2 py-1 rounded text-[11px] font-bold transition-[colors,transform] duration-150 flex items-center gap-1 outline-none active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1",
-                                                rankingFilter === "top"
-                                                    ? "bg-white text-slate-900 shadow-xs"
-                                                    : "text-slate-500 hover:text-slate-700"
-                                            )}
-                                        >
-                                            <TrendingUp size={11} className={rankingFilter === "top" ? "text-emerald-600" : ""} />
-                                            <span>Top</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setRankingFilter("least")}
-                                            className={cn(
-                                                "px-2 py-1 rounded text-[11px] font-bold transition-[colors,transform] duration-150 flex items-center gap-1 outline-none active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1",
-                                                rankingFilter === "least"
-                                                    ? "bg-white text-slate-900 shadow-xs"
-                                                    : "text-slate-500 hover:text-slate-700"
-                                            )}
-                                        >
-                                            <TrendingDown size={11} className={rankingFilter === "least" ? "text-rose-600" : ""} />
-                                            <span>Least</span>
-                                        </button>
-                                    </div>
-                                </div>
-                                <div key={rankingFilter} className="p-4 space-y-3 flex-1 min-h-0 overflow-y-auto animate-in fade-in duration-200">
-                                    {loading ? (
-                                         Array(4).fill(0).map((_, i) => (
-                                            <div key={i} className="h-10 bg-slate-50 animate-pulse rounded" />
-                                        ))
-                                    ) : (() => {
-                                        const allCourses = dashboardData?.topCourses || [];
-                                        if (allCourses.length === 0) {
-                                            return <div className="py-14 text-center text-xs text-slate-400 italic">No class insights available yet.</div>;
-                                        }
-
-                                        const maxStudents = Math.max(...allCourses.map(c => c.totalStudents), 1);
-                                        const sortedCourses = [...allCourses].sort((a, b) => {
-                                            if (rankingFilter === "least") {
-                                                return a.totalStudents - b.totalStudents || a.name.localeCompare(b.name);
-                                            }
-                                            return b.totalStudents - a.totalStudents || a.name.localeCompare(b.name);
-                                        }).slice(0, 5);
-
-                                        return sortedCourses.map((course, index) => {
-                                            const percentage = Math.round((course.totalStudents / maxStudents) * 100);
-                                            
-                                            return (
-                                                <div key={course._id} className="space-y-1.5">
-                                                    <div className="flex justify-between items-center text-xs">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="w-5 h-5 rounded bg-slate-100 text-slate-600 flex items-center justify-center text-[10px] font-bold font-mono">
-                                                                {index + 1}
-                                                            </span>
-                                                            <span className="font-bold text-slate-800">{course.name}</span>
-                                                            {rankingFilter === "top" && percentage >= 80 && course.totalStudents > 0 && (
-                                                                <span className="text-[9px] font-bold uppercase tracking-wider text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded">Hot</span>
-                                                            )}
-                                                            {rankingFilter === "least" && course.totalStudents === 0 && (
-                                                                <span className="text-[9px] font-bold uppercase tracking-wider text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">0 Enrolled</span>
-                                                            )}
-                                                        </div>
-                                                        <span className="font-mono text-slate-700 font-bold">{course.totalStudents} <span className="text-[10px] text-slate-400 font-normal">students</span></span>
-                                                    </div>
-                                                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                                                        <div 
-                                                            className={cn(
-                                                                "h-full w-full rounded-full origin-left transition-transform duration-500 ease-out",
-                                                                rankingFilter === "least" ? "bg-rose-500" : "bg-slate-800"
-                                                            )}
-                                                            style={{ transform: `scaleX(${Math.max(percentage, course.totalStudents > 0 ? 4 : 0) / 100})` }}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            );
-                                        });
-                                    })()}
-                                </div>
-                            </div>
+                            {/* Enrollment by Program / Course */}
+                            <ProgramEnrollment
+                                noun={isSchool ? "classes" : isCollege ? "programs" : "courses"}
+                                items={(dashboardData?.topCourses || []).map((c) => ({
+                                    id: c._id,
+                                    name: c.name,
+                                    count: c.totalStudents || 0,
+                                    capacity: c.totalCapacity || 0,
+                                    detail: c.detail || ""
+                                }))}
+                            />
                         </div>
 
-                        {/* Student Lifecycle Overview - Vocational Only */}
-                        {isVocational && (
-                            <div className="bg-white rounded-lg border border-slate-100 p-5">
-                                <div className="mb-4">
-                                    <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Student Lifecycle Distribution</h3>
-                                    <p className="text-xs text-slate-400 font-medium mt-0.5">Current status breakdown across entire institution</p>
-                                </div>
-                                <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-100 pt-2">
-                                    <div className="text-center py-3 px-4">
-                                        <div className="text-2xl font-bold text-slate-900 leading-tight">
+                        {/* Student Lifecycle Overview (Vocational) / Today's Attendance (School & College) */}
+                        {isVocational ? (
+                            <section className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+                                <h2 className="text-[15px] font-semibold text-slate-900">Student lifecycle</h2>
+                                <div className="mt-3 grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-100">
+                                    <div className="py-1 md:pr-4">
+                                        <div className="text-lg font-semibold tabular-nums text-slate-900">
                                             {dashboardData?.counts?.activeRate?.toFixed(1) || 0}%
                                         </div>
-                                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Active Engagement</p>
+                                        <p className="text-xs text-slate-500">Active engagement</p>
                                     </div>
-                                    <div className="text-center py-3 px-4">
-                                        <div className="text-2xl font-bold text-emerald-600 leading-tight">
+                                    <div className="py-1 md:px-4">
+                                        <div className="text-lg font-semibold tabular-nums text-slate-900">
                                             {dashboardData?.counts?.completionRate?.toFixed(1) || 0}%
                                         </div>
-                                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Completion Success</p>
+                                        <p className="text-xs text-slate-500">Completion success</p>
                                     </div>
-                                    <div className="text-center py-3 px-4">
-                                        <div className="text-2xl font-bold text-rose-600 leading-tight">
+                                    <div className="py-1 md:px-4">
+                                        <div className="text-lg font-semibold tabular-nums text-rose-600">
                                             {dashboardData?.counts?.droppedRate?.toFixed(1) || 0}%
                                         </div>
-                                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Discontinuation</p>
+                                        <p className="text-xs text-slate-500">Discontinuation</p>
                                     </div>
-                                    <div className="text-center py-3 px-4">
-                                        <div className="text-2xl font-bold text-slate-900 leading-tight">
+                                    <div className="py-1 md:pl-4">
+                                        <div className="text-lg font-semibold tabular-nums text-slate-900">
                                             {dashboardData?.counts?.totalStudents || 0}
                                         </div>
-                                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Total Managed</p>
+                                        <p className="text-xs text-slate-500">Total managed</p>
                                     </div>
                                 </div>
-                            </div>
-                        )}
+                            </section>
+                        ) : hasAcademicStructure ? (
+                            <section className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+                                <div className="flex items-baseline justify-between gap-3">
+                                    <h2 className="text-[15px] font-semibold text-slate-900">Today&apos;s attendance</h2>
+                                    <Link href="/admin/attendance" className="text-xs font-medium text-blue-600 hover:underline">
+                                        View attendance
+                                    </Link>
+                                </div>
+                                <div className="mt-3 grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-100">
+                                    <div className="py-1 md:pr-4">
+                                        <div className="text-lg font-semibold tabular-nums text-slate-900">
+                                            {(dashboardData?.attendanceToday?.present || 0).toLocaleString()}
+                                        </div>
+                                        <p className="text-xs text-slate-500">Present</p>
+                                    </div>
+                                    <div className="py-1 md:px-4">
+                                        <div className={cn("text-lg font-semibold tabular-nums", (dashboardData?.attendanceToday?.absent || 0) > 0 ? "text-rose-600" : "text-slate-900")}>
+                                            {(dashboardData?.attendanceToday?.absent || 0).toLocaleString()}
+                                        </div>
+                                        <p className="text-xs text-slate-500">Absent</p>
+                                    </div>
+                                    <div className="py-1 md:px-4">
+                                        <div className="text-lg font-semibold tabular-nums text-slate-900">
+                                            {(dashboardData?.attendanceToday?.late || 0).toLocaleString()}
+                                        </div>
+                                        <p className="text-xs text-slate-500">Late</p>
+                                    </div>
+                                    <div className="py-1 md:pl-4">
+                                        <div className="text-lg font-semibold tabular-nums text-slate-900">
+                                            {(dashboardData?.attendanceToday?.batchesMarked || 0).toLocaleString()}
+                                        </div>
+                                        <p className="text-xs text-slate-500">Batches marked</p>
+                                    </div>
+                                </div>
+                            </section>
+                        ) : null}
                     </div>
 
-                    {/* Right 4-Columns: Live Audit Activity & Quick Executive Shortcuts (Admin only) */}
+                    {/* Right 4-Columns: Recent Activity & Pinned Quick Actions (Admin only) */}
                     {isAdmin && (
                         <div className="xl:col-span-4 min-h-0 h-full">
-                            <ActivityFeed className="h-full" />
+                            <RecentActivity events={activityEvents} />
                         </div>
                     )}
                 </div>
