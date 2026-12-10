@@ -5,6 +5,7 @@ import Session from '@/models/Session';
 import Collector from '@/models/Collector';
 import { format, addMonths, differenceInMonths, startOfMonth } from 'date-fns';
 import mongoose from 'mongoose';
+import { resolvePaymentDate } from './feeService';
 
 export class TransportService {
     /**
@@ -187,7 +188,7 @@ export class TransportService {
             const inst = fee.installments.id(installmentId);
             if (inst) {
                 inst.status = 'paid';
-                inst.paidDate = date ? new Date(date) : new Date();
+                inst.paidDate = resolvePaymentDate(date);
                 inst.paymentMethod = method;
                 inst.transactionId = transactionId;
                 inst.collectedBy = collectedBy;
@@ -198,7 +199,7 @@ export class TransportService {
             const pendingInst = fee.installments.find(i => i.status === 'pending');
             if (pendingInst) {
                 pendingInst.status = 'paid';
-                pendingInst.paidDate = date ? new Date(date) : new Date();
+                pendingInst.paidDate = resolvePaymentDate(date);
                 pendingInst.paymentMethod = method;
                 pendingInst.transactionId = transactionId;
                 pendingInst.collectedBy = collectedBy;

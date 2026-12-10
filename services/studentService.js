@@ -492,21 +492,19 @@ export class StudentService {
             const batches = await Batch.find(batchQuery).select('_id name course enrolledStudents.student enrolledStudents.status');
             let studentIds = batches.flatMap(b => (b.enrolledStudents || []).filter(e => e.status === 'active').map(e => e.student));
 
-            // Include and self-heal students directly assigned to this course/standard via admissionStd
+            // Read-only fallback: include legacy students directly assigned to this class via admissionStd when viewing a class without a section filter
             let directStudentIds = [];
-            const targetCourseId = courseId || (batches[0]?.course);
-
-            if (targetCourseId) {
+            if (!batchId && !semester && courseId) {
                 const CourseModel = (await import('@/models/Course')).default;
-                const courseDoc = await CourseModel.findById(targetCourseId).select('name').lean();
+                const courseDoc = await CourseModel.findById(courseId).select('name code').lean();
                 let targetCourseObj = null;
                 try {
-                    targetCourseObj = new mongoose.Types.ObjectId(targetCourseId);
+                    targetCourseObj = new mongoose.Types.ObjectId(courseId);
                 } catch (e) {
                     targetCourseObj = null;
                 }
                 const matchConditions = [
-                    { admissionStd: targetCourseId.toString() }
+                    { admissionStd: courseId.toString() }
                 ];
                 if (targetCourseObj) {
                     matchConditions.push({ admissionStd: targetCourseObj });
@@ -532,62 +530,6 @@ export class StudentService {
                 }
                 const directStudents = await User.find(directQuery).select('_id');
                 directStudentIds = directStudents.map(s => s._id);
-
-                // Auto-sync: If there are direct students not enrolled in any section for this course, enroll them into the primary section
-                if (!semester && directStudentIds.length > 0) {
-                    let defaultBatch = batches[0];
-                    if (!defaultBatch && (targetInstituteType === 'SCHOOL' || !targetInstituteType)) {
-                        try {
-                            const CourseModel = (await import('@/models/Course')).default;
-                            const fullCourseDoc = await CourseModel.findById(targetCourseId).lean();
-                            if (fullCourseDoc) {
-                                defaultBatch = await Batch.create({
-                                    name: 'Section A',
-                                    course: targetCourseId,
-                                    session: sessObjId || sessionId || null,
-                                    institute: instituteId || fullCourseDoc.institute,
-                                    capacity: 40,
-                                    enrolledStudents: [],
-                                    schedule: { startDate: new Date() },
-                                    createdBy: actorId || fullCourseDoc.createdBy || fullCourseDoc.institute
-                                });
-                                batches.push(defaultBatch);
-                            }
-                        } catch (batchCreateErr) {
-                            console.warn("[STUDENT_BATCH_SYNC] Auto-creating Section A failed:", batchCreateErr);
-                        }
-                    }
-
-                    if (defaultBatch) {
-                        const allEnrolledInBatches = new Set(batches.flatMap(b => (b.enrolledStudents || []).map(e => e.student.toString())));
-                        const unenrolled = directStudentIds.filter(id => !allEnrolledInBatches.has(id.toString()));
-
-                        if (unenrolled.length > 0) {
-                            try {
-                                const newEnrollments = unenrolled.map(id => ({
-                                    student: id,
-                                    enrolledAt: new Date(),
-                                    status: 'active'
-                                }));
-                                await Batch.findByIdAndUpdate(defaultBatch._id, {
-                                    $addToSet: { enrolledStudents: { $each: newEnrollments } }
-                                });
-                                // If filtering by specific batch, include newly synced students in studentIds
-                                unenrolled.forEach(id => studentIds.push(id));
-
-                                // Sync active session if student was missing it
-                                if (sessionId) {
-                                    await User.updateMany(
-                                        { _id: { $in: unenrolled }, activeSession: null },
-                                        { $set: { activeSession: sessObjId || sessionId }, $addToSet: { activeSessions: sessObjId || sessionId } }
-                                    );
-                                }
-                            } catch (syncErr) {
-                                console.warn("[STUDENT_BATCH_SYNC] Auto-sync enrollments failed:", syncErr);
-                            }
-                        }
-                    }
-                }
             }
 
             const allMatchedIds = Array.from(new Set([

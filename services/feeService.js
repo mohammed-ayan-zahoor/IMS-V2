@@ -77,6 +77,24 @@ const parseValidDate = (dateString) => {
     return date;
 };
 
+/**
+ * Resolve a payment date (or date-only YYYY-MM-DD from <input type="date">) without defaulting to 00:00 UTC (05:30 IST).
+ */
+export const resolvePaymentDate = (dateInput) => {
+    const now = new Date();
+    if (!dateInput) return now;
+    if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+        const cleanDate = dateInput.trim();
+        const ist = new Date(now.getTime() + 330 * 60_000);
+        if (cleanDate === ist.toISOString().slice(0, 10)) {
+            return now;
+        }
+        return new Date(`${cleanDate}T${ist.toISOString().slice(11, 19)}+05:30`);
+    }
+    const parsed = new Date(dateInput);
+    return isNaN(parsed.getTime()) ? now : parsed;
+};
+
 // Helper to map a fee document to the unified result shape
 const mapFeeToResult = (fee) => ({
     _id: fee._id,
@@ -865,7 +883,7 @@ export class FeeService {
             if (installment.status === 'paid') throw new Error("Installment is already paid");
 
             installment.status = 'paid';
-            installment.paidDate = paymentDetails.date ? new Date(paymentDetails.date) : new Date();
+            installment.paidDate = resolvePaymentDate(paymentDetails.date);
             installment.paymentMethod = paymentDetails.method;
             installment.transactionId = paymentDetails.transactionId;
             installment.collectedBy = paymentDetails.collectedBy;
@@ -911,9 +929,9 @@ export class FeeService {
                 // Create one PAID installment for this amount
                 fee.installments.push({
                     amount: amountToPay,
-                    dueDate: paymentDetails.date ? new Date(paymentDetails.date) : new Date(),
+                    dueDate: resolvePaymentDate(paymentDetails.date),
                     status: 'paid',
-                    paidDate: paymentDetails.date ? new Date(paymentDetails.date) : new Date(),
+                    paidDate: resolvePaymentDate(paymentDetails.date),
                     paymentMethod: paymentDetails.method,
                     transactionId: paymentDetails.transactionId,
                     collectedBy: paymentDetails.collectedBy,
@@ -957,7 +975,7 @@ export class FeeService {
                         // The remaining amount covers this entire installment (or extremely close to it)
                         const paidAmount = current.amount;
                         current.status = 'paid';
-                        current.paidDate = paymentDetails.date ? new Date(paymentDetails.date) : new Date();
+                        current.paidDate = resolvePaymentDate(paymentDetails.date);
                         current.paymentMethod = paymentDetails.method;
                         current.transactionId = paymentDetails.transactionId;
                         current.collectedBy = paymentDetails.collectedBy;
@@ -984,7 +1002,7 @@ export class FeeService {
                             amount: paidPart,
                             dueDate: current.dueDate,
                             status: 'paid',
-                            paidDate: paymentDetails.date ? new Date(paymentDetails.date) : new Date(),
+                            paidDate: resolvePaymentDate(paymentDetails.date),
                             paymentMethod: paymentDetails.method,
                             transactionId: paymentDetails.transactionId,
                             collectedBy: paymentDetails.collectedBy,
