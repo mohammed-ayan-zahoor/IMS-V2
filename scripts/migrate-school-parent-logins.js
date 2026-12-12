@@ -6,6 +6,8 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const dotenv = require('dotenv');
+const fs = require('fs');
+const path = require('path');
 const TARGET_INSTITUTE_CODE = 'SVMSZ';
 
 dotenv.config({ path: '.env.local' });
@@ -38,6 +40,24 @@ function chooseStudentMobile(student) {
     throw new Error(`Student ${student._id} has different father and mother numbers but no guardianDetails.phone to identify the login number`);
   }
   return fatherPhone || motherPhone;
+}
+
+function csvCell(value) {
+  let safeValue = String(value ?? '');
+  if (/^[\s]*[=+\-@]/.test(safeValue)) safeValue = `'${safeValue}`;
+  return `"${safeValue.replace(/"/g, '""')}"`;
+}
+
+function writeSkippedReport(skipped) {
+  if (!skipped.length) return null;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const filePath = path.resolve(process.cwd(), `SVMSZ-students-missing-parent-phone-${stamp}.csv`);
+  const rows = [
+    ['studentId', 'studentName', 'enrollmentNumber', 'grNumber', 'reason'].map(csvCell).join(','),
+    ...skipped.map((row) => [row.id, row.name, row.enrollmentNumber, row.grNumber, row.reason].map(csvCell).join(','))
+  ];
+  fs.writeFileSync(filePath, `${rows.join('\n')}\n`, { flag: 'wx', mode: 0o600 });
+  return filePath;
 }
 
 async function main() {
@@ -87,11 +107,21 @@ async function main() {
         throw new Error(`Student ${student._id} already has school login assigned to another institute; no records changed`);
       }
       const mobile = chooseStudentMobile(student);
-      if (!mobile) { skipped.push(String(student._id)); continue; }
+      if (!mobile) {
+        skipped.push({
+          id: String(student._id),
+          name: [student.profile?.firstName, student.profile?.lastName].filter(Boolean).join(' '),
+          enrollmentNumber: student.enrollmentNumber || '',
+          grNumber: student.grNumber || '',
+          reason: 'No valid phone in guardianDetails.phone, fatherPhone, or motherPhone'
+        });
+        continue;
+      }
       if (!groups.has(mobile)) groups.set(mobile, []);
       groups.get(mobile).push({ student, mobile });
     }
-    if (skipped.length) throw new Error(`${skipped.length} active student(s) have no valid guardian/father/mother mobile number. Update those records before migration; no records changed. First affected ID: ${skipped[0]}`);
+    const skippedReportPath = writeSkippedReport(skipped);
+    if (!groups.size) throw new Error(`No students have valid parent mobile numbers; nothing to migrate. ${skipped.length} students were skipped. Report: ${skippedReportPath}`);
 
     const mappings = [];
     for (const [mobile, group] of groups) {
@@ -140,6 +170,11 @@ async function main() {
     console.log(`${apply ? 'APPLY' : 'DRY RUN'}: institute ${institute.name} (${code}), ${mappings.length} student accounts`);
     console.log('Child letters are assigned by enrollment number (then GR number, creation time, and student ID). Existing assignments are preserved.');
     for (const row of mappings) console.log(`  ${row.student._id} ${row.student.profile?.firstName || ''} ${row.student.profile?.lastName || ''} -> ${row.username}`);
+    if (skipped.length) {
+      console.log(`Skipped ${skipped.length} student(s) with no valid parent mobile. Report: ${skippedReportPath}`);
+    } else {
+      console.log('Skipped 0 students for missing parent phones.');
+    }
     if (!apply) {
       console.log('No data changed. Review the mapping, back up the database, then rerun with --apply.');
       return;
