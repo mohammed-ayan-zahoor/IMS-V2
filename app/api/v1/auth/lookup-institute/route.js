@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/mongodb';
 import User from '@/models/User';
 import Institute from '@/models/Institute';
 import Membership from '@/models/Membership';
+import { isSchoolParentLoginEnabled } from '@/lib/schoolParentLogin';
 
 export async function GET(request) {
     try {
@@ -22,7 +23,7 @@ export async function GET(request) {
                 code, 
                 isActive: true, 
                 status: 'active' 
-            }).select('name code branding.logo branding.primaryColor type settings.structure');
+            }).select('name code branding.logo branding.primaryColor type settings.structure settings.parentMobileLoginEnabled');
 
             if (institute) {
                 return NextResponse.json({
@@ -33,7 +34,8 @@ export async function GET(request) {
                         logo: institute.branding?.logo || null,
                         primaryColor: institute.branding?.primaryColor || '#2563eb',
                         type: institute.type,
-                        structure: institute.settings?.structure || 'SEMESTER_BASED'
+                        structure: institute.settings?.structure || 'SEMESTER_BASED',
+                        parentMobileLoginEnabled: isSchoolParentLoginEnabled(institute)
                     }
                 });
             }

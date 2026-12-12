@@ -188,11 +188,13 @@ function LoginForm() {
                         {/* Email Field */}
                         <div className="space-y-1.5">
                             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
-                                Email Address
+                                {institute?.parentMobileLoginEnabled ? "Mobile Number + Child Letter" : "Email Address"}
                             </label>
                             <input
-                                type="email"
-                                placeholder="name@institute.com"
+                                type={institute?.parentMobileLoginEnabled ? "text" : "email"}
+                                inputMode={institute?.parentMobileLoginEnabled ? "text" : "email"}
+                                autoCapitalize="characters"
+                                placeholder={institute?.parentMobileLoginEnabled ? "9876543210A" : "name@institute.com"}
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 required

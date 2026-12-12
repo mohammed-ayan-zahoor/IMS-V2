@@ -92,6 +92,7 @@ const InstituteSchema = new Schema({
 
     // Settings
     settings: {
+        parentMobileLoginEnabled: { type: Boolean, default: false },
         timezone: { type: String, default: 'UTC' },
         dateFormat: { type: String, default: 'YYYY-MM-DD' },
         currency: { type: String, default: 'INR' },

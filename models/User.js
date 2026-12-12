@@ -17,6 +17,9 @@ const UserSchema = new Schema({
         lowercase: true,
         match: [/^\S+@\S+\.\S+$/, 'Please enter a valid email']
     },
+    // Optional school-specific parent login identifier; email remains the account's canonical contact/login ID elsewhere.
+    schoolLoginUsername: { type: String, trim: true, default: null },
+    schoolLoginInstitute: { type: Schema.Types.ObjectId, ref: 'Institute', default: null },
     passwordHash: {
         type: String,
         required: true,
@@ -315,6 +318,7 @@ const UserSchema = new Schema({
 
 // Email is now globally unique for non-deleted users (deletedAt === null)
 UserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
+UserSchema.index({ schoolLoginInstitute: 1, schoolLoginUsername: 1 }, { unique: true, partialFilterExpression: { schoolLoginUsername: { $type: 'string' } } });
 // Enrollment remains scoped by institute and required for students (where enrollmentNumber exists)
 UserSchema.index({ institute: 1, enrollmentNumber: 1 }, { unique: true, partialFilterExpression: { deletedAt: null, enrollmentNumber: { $exists: true, $ne: "" } } });
 // PERFORMANCE OPTIMIZATION: Targeted Compound Indexes
