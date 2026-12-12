@@ -60,6 +60,31 @@ function writeSkippedReport(skipped) {
   return filePath;
 }
 
+function writeRollbackSnapshot(institute, mappings, newPasswordHashes) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const filePath = path.resolve(process.cwd(), `SVMSZ-parent-login-rollback-${stamp}.json`);
+  const snapshot = {
+    version: 1,
+    instituteCode: TARGET_INSTITUTE_CODE,
+    instituteId: String(institute._id),
+    createdAt: new Date().toISOString(),
+    previousFeatureEnabled: institute.settings?.parentMobileLoginEnabled === true,
+    accounts: mappings.map(({ student, username }) => ({
+      studentId: String(student._id),
+      appliedUsername: username,
+      appliedPasswordHash: newPasswordHashes.get(String(student._id)) || student.passwordHash,
+      previousPasswordHash: student.passwordHash,
+      previousSchoolLoginUsername: student.schoolLoginUsername || null,
+      previousSchoolLoginInstitute: student.schoolLoginInstitute ? String(student.schoolLoginInstitute) : null
+    }))
+  };
+  if (snapshot.accounts.some((account) => !account.previousPasswordHash)) {
+    throw new Error('Cannot create rollback snapshot because a student account has no existing password hash; no records changed');
+  }
+  fs.writeFileSync(filePath, `${JSON.stringify(snapshot, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+  return filePath;
+}
+
 async function main() {
   if (!rawCode || positional.length !== 1) {
     throw new Error(`Usage: node scripts/migrate-school-parent-logins.js ${TARGET_INSTITUTE_CODE} [--apply]`);
@@ -95,7 +120,7 @@ async function main() {
     const memberships = await Membership.find({ institute: institute._id, role: 'student', isActive: true }).select('user').lean();
     const ids = memberships.map((membership) => membership.user);
     const students = await User.find({ _id: { $in: ids }, role: 'student', deletedAt: null })
-      .select('_id enrollmentNumber grNumber createdAt allowLogin profile.firstName profile.lastName guardianDetails.phone fatherPhone motherPhone schoolLoginInstitute schoolLoginUsername')
+      .select('+passwordHash _id enrollmentNumber grNumber createdAt allowLogin profile.firstName profile.lastName guardianDetails.phone fatherPhone motherPhone schoolLoginInstitute schoolLoginUsername')
       .lean();
     if (!students.length) throw new Error(`No active student accounts found for ${code}; no records changed`);
 
@@ -180,17 +205,26 @@ async function main() {
       return;
     }
 
-    // Use a per-account salt; never persist or print the default password in plain text.
-    const operations = await Promise.all(mappings.map(async (row) => ({
+    // Preserve the exact pre-migration credential hashes and login fields before any write.
+    const newPasswordHashes = new Map();
+    for (const row of mappings) {
+      if (!row.student.schoolLoginUsername) {
+        newPasswordHashes.set(String(row.student._id), await bcrypt.hash('123456', 12));
+      }
+    }
+    const rollbackSnapshotPath = writeRollbackSnapshot(institute, mappings, newPasswordHashes);
+    console.log(`Rollback snapshot created with restricted permissions: ${rollbackSnapshotPath}`);
+
+    const operations = mappings.map((row) => ({
       updateOne: {
         filter: { _id: row.student._id, role: 'student', deletedAt: null },
         update: { $set: {
           schoolLoginInstitute: institute._id,
           schoolLoginUsername: row.username,
-          ...(row.student.schoolLoginUsername ? {} : { passwordHash: await bcrypt.hash('123456', 12) })
+          ...(row.student.schoolLoginUsername ? {} : { passwordHash: newPasswordHashes.get(String(row.student._id)) })
         } }
       }
-    })));
+    }));
     const result = await User.bulkWrite(operations, { ordered: true });
     if (result.matchedCount !== mappings.length) throw new Error(`Only ${result.matchedCount}/${mappings.length} accounts updated. Feature remains disabled; inspect and rerun after resolving.`);
 

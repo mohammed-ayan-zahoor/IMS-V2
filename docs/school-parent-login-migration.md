@@ -12,18 +12,34 @@ This pilot is locked to Sandip Sec. & Hr. Sec. School, Zhodage (`SVMSZ`). The sc
 node scripts/migrate-school-parent-logins.js SVMSZ
 ```
 
-5. Review the printed student-to-username assignments. The script groups by the selected mobile and assigns A, B, C… by enrollment number, then GR number, creation time, and student ID. Existing assignments are preserved. Students with no valid parent number are skipped and listed in a private CSV report written to the project directory. Send that report to the school to complete their phone records. If father and mother numbers differ and `guardianDetails.phone` is not set, the script still stops because it cannot safely choose. Run with `--apply` only after the school approves the output:
+4. Review the printed student-to-username assignments. The script groups by the selected mobile and assigns A, B, C… by enrollment number, then GR number, creation time, and student ID. Existing assignments are preserved. Students with no valid parent number are skipped and listed in a private CSV report written to the project directory. Send that report to the school to complete their phone records. If father and mother numbers differ and `guardianDetails.phone` is not set, the script still stops because it cannot safely choose. Run with `--apply` only after the school approves the output:
 
 ```sh
 node scripts/migrate-school-parent-logins.js SVMSZ --apply
 ```
 
-The script hashes the initial password `123456`; it never writes or prints that password in plain text. It enables the institute feature only after all mapped student records are updated. If the process stops partway through, login stays disabled for that institute; inspect the database and rerun the same mapping after resolving the cause.
+The script hashes the initial password `123456`; it never writes or prints that password in plain text. Before changing records, it creates a mode-600 rollback snapshot in the project directory. The snapshot contains the old and new password hashes and must be treated as sensitive: do not send it to the school or commit it. The institute feature is enabled only after all eligible student records are updated.
+
+## Rollback
+
+Use the snapshot file created by the apply run. First run a dry run:
+
+```sh
+node scripts/rollback-school-parent-logins.js /path/to/SVMSZ-parent-login-rollback-TIMESTAMP.json
+```
+
+If the plan is correct, apply the rollback:
+
+```sh
+node scripts/rollback-school-parent-logins.js /path/to/SVMSZ-parent-login-rollback-TIMESTAMP.json --apply
+```
+
+The rollback disables username login, restores each account's pre-migration password hash and username fields, then restores the prior institute feature setting. It refuses to overwrite an account whose password or login fields changed after migration. If the migration was run multiple times, roll back snapshots newest to oldest. Keep each snapshot secure until verification is complete.
 
 ## Safeguards and limits
 
 - The target institute must exist, be active, and have type `SCHOOL`.
-- Every mapped ID must identify a non-deleted student with an active student membership in that institute and login enabled.
+- Every migrated account must be a non-deleted student with an active student membership in that institute and login enabled.
 - The script reads students through active student memberships in `SVMSZ`; it does not scan or modify other institutes.
 - Each mobile is normalized to 10 digits (optional leading `+91` or `0` is accepted). Students with missing or invalid numbers are excluded from the migration and included in the generated report.
 - Different father and mother numbers without an explicit `guardianDetails.phone`, more than 26 students sharing one mobile, duplicate usernames, or usernames already assigned elsewhere stop the run before writes.
@@ -32,4 +48,4 @@ The script hashes the initial password `123456`; it never writes or prints that 
 
 ## Disabling the feature
 
-To stop phone+letter username login for the school, set `settings.parentMobileLoginEnabled` to `false` on that institute. This does not restore previous student passwords. Restore account data from the pre-migration backup only if a full credential rollback is required.
+The rollback command restores the prior passwords as well as the institute setting. Manually setting `settings.parentMobileLoginEnabled` to `false` only disables username login; it does not restore old passwords.
