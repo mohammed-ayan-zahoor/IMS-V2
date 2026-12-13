@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { getInstituteScope } from "@/middleware/instituteScope";
 import OfflineExam from "@/models/OfflineExam";
+import OfflineExamResult from "@/models/OfflineExamResult";
+import Batch from "@/models/Batch";
 import { connectDB } from "@/lib/mongodb";
 
 export async function GET(req, { params }) {
@@ -35,7 +37,47 @@ export async function GET(req, { params }) {
             return NextResponse.json({ error: "Offline exam not found" }, { status: 404 });
         }
 
-        return NextResponse.json(exam);
+        // Build per-batch marks entry progress so Details views show graded vs total students
+        const targetBatchIds = (exam.batches || []).map(b => b._id);
+        const batchDocs = await Batch.find(
+            targetBatchIds.length > 0
+                ? { _id: { $in: targetBatchIds }, deletedAt: null }
+                : { course: exam.course?._id || exam.course, institute: exam.institute, deletedAt: null }
+        ).select('name enrolledStudents.status').lean();
+
+        const gradedAgg = await OfflineExamResult.aggregate([
+            {
+                $match: {
+                    exam: exam._id,
+                    deletedAt: null,
+                    marks: {
+                        $elemMatch: {
+                            $or: [
+                                { obtainedMarks: { $ne: null } },
+                                { isAbsent: true },
+                                { isNotAppeared: true }
+                            ]
+                        }
+                    }
+                }
+            },
+            { $group: { _id: "$batch", count: { $sum: 1 } } }
+        ]);
+        const gradedMap = new Map(gradedAgg.map(g => [String(g._id), g.count]));
+
+        const batchProgress = batchDocs.map(b => {
+            const totalStudents = (b.enrolledStudents || []).filter(
+                e => ['active', 'completed'].includes((e.status || 'active').toLowerCase())
+            ).length;
+            return {
+                batchId: b._id,
+                batchName: b.name,
+                totalStudents,
+                gradedStudents: gradedMap.get(String(b._id)) || 0
+            };
+        });
+
+        return NextResponse.json({ ...exam.toObject(), batchProgress });
     } catch (error) {
         console.error("API Error [OfflineExam GET]:", error);
         return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
