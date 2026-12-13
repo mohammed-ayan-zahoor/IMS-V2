@@ -9,7 +9,7 @@ const path = require('path');
 dotenv.config({ path: '.env.local' });
 dotenv.config();
 
-const TARGET_INSTITUTE_CODE = 'SVMSZ';
+const ALLOWED_INSTITUTE_CODES = ['SVMSZ', 'SVZ2', 'SVMZ'];
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const positional = args.filter((arg) => arg !== '--apply');
@@ -37,8 +37,8 @@ async function main() {
     throw new Error('Rollback snapshot must be a regular file with permissions 600 or stricter. Run chmod 600 on it first.');
   }
   const snapshot = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
-  if (snapshot.version !== 1 || snapshot.instituteCode !== TARGET_INSTITUTE_CODE || !Array.isArray(snapshot.accounts) || !snapshot.accounts.length) {
-    throw new Error(`Invalid or unsupported rollback snapshot for ${TARGET_INSTITUTE_CODE}`);
+  if (snapshot.version !== 1 || !ALLOWED_INSTITUTE_CODES.includes(snapshot.instituteCode) || !Array.isArray(snapshot.accounts) || !snapshot.accounts.length) {
+    throw new Error(`Invalid or unsupported rollback snapshot. Allowed institutes: ${ALLOWED_INSTITUTE_CODES.join(', ')}`);
   }
   if (new Set(snapshot.accounts.map((account) => account.studentId)).size !== snapshot.accounts.length) {
     throw new Error('Snapshot contains duplicate student IDs; no records changed');
@@ -59,9 +59,10 @@ async function main() {
   }, { strict: false }));
 
   try {
-    const institute = await Institute.findOne({ code: TARGET_INSTITUTE_CODE, type: 'SCHOOL' }).lean();
+    const instituteCode = snapshot.instituteCode;
+    const institute = await Institute.findOne({ code: instituteCode, type: 'SCHOOL' }).lean();
     if (!institute || String(institute._id) !== String(snapshot.instituteId)) {
-      throw new Error(`Snapshot institute does not match the active ${TARGET_INSTITUTE_CODE} school record; no records changed`);
+      throw new Error(`Snapshot institute does not match the active ${instituteCode} school record; no records changed`);
     }
     const ids = snapshot.accounts.map((account) => new mongoose.Types.ObjectId(account.studentId));
     const users = await User.find({ _id: { $in: ids } })
@@ -92,7 +93,7 @@ async function main() {
       restore.push(account);
     }
 
-    console.log(`${apply ? 'APPLY' : 'DRY RUN'}: rollback for ${institute.name} (${TARGET_INSTITUTE_CODE})`);
+    console.log(`${apply ? 'APPLY' : 'DRY RUN'}: rollback for ${institute.name} (${instituteCode})`);
     console.log(`Accounts in snapshot: ${snapshot.accounts.length}; accounts to restore: ${restore.length}; already restored: ${snapshot.accounts.length - restore.length}`);
     if (!apply) {
       console.log('No data changed. Review this result, then rerun with --apply to restore.');
@@ -100,7 +101,7 @@ async function main() {
     }
 
     // Turn off this institute's username login before restoring any accounts.
-    await Institute.updateOne({ _id: institute._id, code: TARGET_INSTITUTE_CODE }, {
+    await Institute.updateOne({ _id: institute._id, code: instituteCode }, {
       $set: { 'settings.parentMobileLoginEnabled': false }
     });
 
@@ -123,7 +124,7 @@ async function main() {
     }
 
     if (snapshot.previousFeatureEnabled === true) {
-      await Institute.updateOne({ _id: institute._id, code: TARGET_INSTITUTE_CODE }, {
+      await Institute.updateOne({ _id: institute._id, code: instituteCode }, {
         $set: { 'settings.parentMobileLoginEnabled': true }
       });
     }

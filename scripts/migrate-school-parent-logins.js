@@ -8,7 +8,7 @@ const bcrypt = require('bcryptjs');
 const dotenv = require('dotenv');
 const fs = require('fs');
 const path = require('path');
-const TARGET_INSTITUTE_CODE = 'SVMSZ';
+const ALLOWED_INSTITUTE_CODES = ['SVMSZ', 'SVZ2', 'SVMZ'];
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -51,10 +51,10 @@ function csvCell(value) {
   return `"${safeValue.replace(/"/g, '""')}"`;
 }
 
-function writeSkippedReport(skipped) {
+function writeSkippedReport(skipped, instituteCode) {
   if (!skipped.length) return null;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const filePath = path.resolve(process.cwd(), `SVMSZ-students-missing-parent-phone-${stamp}.csv`);
+  const filePath = path.resolve(process.cwd(), `${instituteCode}-students-missing-parent-phone-${stamp}.csv`);
   const rows = [
     ['studentId', 'studentName', 'enrollmentNumber', 'grNumber', 'reason'].map(csvCell).join(','),
     ...skipped.map((row) => [row.id, row.name, row.enrollmentNumber, row.grNumber, row.reason].map(csvCell).join(','))
@@ -65,10 +65,10 @@ function writeSkippedReport(skipped) {
 
 function writeRollbackSnapshot(institute, mappings, newPasswordHashes) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const filePath = path.resolve(process.cwd(), `SVMSZ-parent-login-rollback-${stamp}.json`);
+  const filePath = path.resolve(process.cwd(), `${institute.code}-parent-login-rollback-${stamp}.json`);
   const snapshot = {
     version: 1,
-    instituteCode: TARGET_INSTITUTE_CODE,
+    instituteCode: institute.code,
     instituteId: String(institute._id),
     createdAt: new Date().toISOString(),
     previousFeatureEnabled: institute.settings?.parentMobileLoginEnabled === true,
@@ -90,11 +90,11 @@ function writeRollbackSnapshot(institute, mappings, newPasswordHashes) {
 
 async function main() {
   if (!rawCode || positional.length !== 1) {
-    throw new Error(`Usage: node scripts/migrate-school-parent-logins.js ${TARGET_INSTITUTE_CODE} [--apply]`);
+    throw new Error(`Usage: node scripts/migrate-school-parent-logins.js <${ALLOWED_INSTITUTE_CODES.join('|')}> [--apply]`);
   }
   const code = rawCode.toUpperCase();
   if (!/^[A-Z0-9_-]+$/.test(code)) throw new Error('Invalid institute code');
-  if (code !== TARGET_INSTITUTE_CODE) throw new Error(`This migration is locked to institute ${TARGET_INSTITUTE_CODE}; no records changed`);
+  if (!ALLOWED_INSTITUTE_CODES.includes(code)) throw new Error(`This migration is locked to institute codes ${ALLOWED_INSTITUTE_CODES.join(', ')}; no records changed`);
   const mongoUri = process.env.MONGODB_URI;
   if (!mongoUri) throw new Error('MONGODB_URI is not set');
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10000 });
@@ -148,7 +148,7 @@ async function main() {
       if (!groups.has(mobile)) groups.set(mobile, []);
       groups.get(mobile).push({ student, mobile });
     }
-    const skippedReportPath = writeSkippedReport(skipped);
+    const skippedReportPath = writeSkippedReport(skipped, code);
     if (!groups.size) throw new Error(`No students have valid parent mobile numbers; nothing to migrate. ${skipped.length} students were skipped. Report: ${skippedReportPath}`);
 
     const mappings = [];
