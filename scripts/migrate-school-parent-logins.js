@@ -33,9 +33,12 @@ function normalizeMobile(input) {
 
 function chooseStudentMobile(student) {
   const guardianPhone = normalizeMobile(student.guardianDetails?.phone);
+  const profilePhone = normalizeMobile(student.profile?.phone);
   const fatherPhone = normalizeMobile(student.fatherPhone);
   const motherPhone = normalizeMobile(student.motherPhone);
   if (guardianPhone) return guardianPhone;
+  // Some school imports store the parent's contact in the student's general phone field.
+  if (profilePhone) return profilePhone;
   if (fatherPhone && motherPhone && fatherPhone !== motherPhone) {
     throw new Error(`Student ${student._id} has different father and mother numbers but no guardianDetails.phone to identify the login number`);
   }
@@ -120,7 +123,7 @@ async function main() {
     const memberships = await Membership.find({ institute: institute._id, role: 'student', isActive: true }).select('user').lean();
     const ids = memberships.map((membership) => membership.user);
     const students = await User.find({ _id: { $in: ids }, role: 'student', deletedAt: null })
-      .select('+passwordHash _id enrollmentNumber grNumber createdAt allowLogin profile.firstName profile.lastName guardianDetails.phone fatherPhone motherPhone schoolLoginInstitute schoolLoginUsername')
+      .select('+passwordHash _id enrollmentNumber grNumber createdAt allowLogin profile.firstName profile.lastName profile.phone guardianDetails.phone fatherPhone motherPhone schoolLoginInstitute schoolLoginUsername')
       .lean();
     if (!students.length) throw new Error(`No active student accounts found for ${code}; no records changed`);
 
@@ -138,7 +141,7 @@ async function main() {
           name: [student.profile?.firstName, student.profile?.lastName].filter(Boolean).join(' '),
           enrollmentNumber: student.enrollmentNumber || '',
           grNumber: student.grNumber || '',
-          reason: 'No valid phone in guardianDetails.phone, fatherPhone, or motherPhone'
+          reason: 'No valid phone in guardianDetails.phone, profile.phone, fatherPhone, or motherPhone'
         });
         continue;
       }

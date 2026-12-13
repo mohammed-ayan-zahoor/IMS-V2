@@ -41,7 +41,7 @@ The rollback disables username login, restores each account's pre-migration pass
 - The target institute must exist, be active, and have type `SCHOOL`.
 - Every migrated account must be a non-deleted student with an active student membership in that institute and login enabled.
 - The script reads students through active student memberships in `SVMSZ`; it does not scan or modify other institutes.
-- Each mobile is normalized to 10 digits (optional leading `+91` or `0` is accepted). Students with missing or invalid numbers are excluded from the migration and included in the generated report.
+- Phone lookup priority is `guardianDetails.phone`, then the general student `profile.phone` field (used by this school's import), then a consistent father/mother number. Each mobile is normalized to 10 digits (optional leading `+91` or `0` is accepted). Students with missing or invalid numbers across those fields are excluded from the migration and included in the generated report.
 - Different father and mother numbers without an explicit `guardianDetails.phone`, more than 26 students sharing one mobile, duplicate usernames, or usernames already assigned elsewhere stop the run before writes.
 - Students that share a phone are grouped together. If unrelated students share the same number, the script will also group them; review the dry-run assignments with the school before applying.
 - This migrates login credentials for every eligible active student in `SVMSZ`, setting a new account's password to `123456`. Existing school-login passwords are not reset when rerunning the script.
