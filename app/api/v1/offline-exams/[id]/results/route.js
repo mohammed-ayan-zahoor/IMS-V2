@@ -156,7 +156,11 @@ export async function POST(req, { params }) {
                 const passingForSub = subjectConfig ? subjectConfig.passingMarks : 0;
 
                 let obtained = null;
-                if (!m.isAbsent && !m.isNotAppeared && m.obtainedMarks !== null) {
+                const hasNumericMark =
+                    m.obtainedMarks !== null &&
+                    m.obtainedMarks !== undefined &&
+                    String(m.obtainedMarks).trim() !== "";
+                if (!m.isAbsent && !m.isNotAppeared && hasNumericMark) {
                     obtained = Number(m.obtainedMarks) + Number(m.graceMarks || 0);
                     // Cap at maxMarks
                     if (obtained > maxForSub) obtained = maxForSub;

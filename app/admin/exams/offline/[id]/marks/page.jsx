@@ -2,24 +2,28 @@
 
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Save, CheckCircle, AlertCircle } from "lucide-react";
+import { ArrowLeft, Save, CheckCircle, AlertCircle, Lock, Unlock } from "lucide-react";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Select from "@/components/ui/Select";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import { useToast } from "@/contexts/ToastContext";
+import { useConfirm } from "@/contexts/ConfirmContext";
 
 export default function OfflineExamMarksPage({ params }) {
     const router = useRouter();
     const toast = useToast();
+    const confirm = useConfirm();
     const { id: examId } = use(params);
 
     const [exam, setExam] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [publishing, setPublishing] = useState(false);
     
     const [selectedBatch, setSelectedBatch] = useState("");
     const [studentsData, setStudentsData] = useState([]);
+    const [loadError, setLoadError] = useState("");
 
     useEffect(() => {
         fetchExam();
@@ -53,6 +57,7 @@ export default function OfflineExamMarksPage({ params }) {
     };
 
     const fetchResults = async (batchId) => {
+        setLoadError("");
         try {
             const res = await fetch(`/api/v1/offline-exams/${examId}/results?batch=${batchId}`);
             if (res.ok) {
@@ -84,8 +89,14 @@ export default function OfflineExamMarksPage({ params }) {
                 });
 
                 setStudentsData(formatted);
+            } else {
+                const errData = await res.json().catch(() => ({}));
+                setStudentsData([]);
+                setLoadError(errData.error || "Failed to load students for this batch.");
             }
         } catch (error) {
+            setStudentsData([]);
+            setLoadError("Network error while loading students.");
             toast.error("Failed to load student results");
         }
     };
@@ -175,6 +186,37 @@ export default function OfflineExamMarksPage({ params }) {
         }
     };
 
+    const handlePublishToggle = async () => {
+        const isPublishing = exam.status !== "published";
+        const accepted = await confirm({
+            title: isPublishing ? "Publish Results?" : "Unpublish Results?",
+            message: isPublishing
+                ? "This will lock marks entry and make results available to students. Are you sure?"
+                : "This will unlock marks entry and hide results from students. Are you sure?",
+            type: isPublishing ? "info" : "warning"
+        });
+        if (!accepted) return;
+
+        try {
+            setPublishing(true);
+            const res = await fetch(`/api/v1/offline-exams/${examId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: isPublishing ? "published" : "marks_entry_open" })
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || "Failed to change exam status");
+            }
+            setExam(current => ({ ...current, status: isPublishing ? "published" : "marks_entry_open" }));
+            toast.success(`Results ${isPublishing ? "published" : "unpublished"} successfully.`);
+        } catch (error) {
+            toast.error(error.message || "An error occurred while changing exam status");
+        } finally {
+            setPublishing(false);
+        }
+    };
+
     if (loading) return <LoadingSpinner fullPage />;
     if (!exam) return <div className="text-center p-12">Exam not found</div>;
 
@@ -202,6 +244,15 @@ export default function OfflineExamMarksPage({ params }) {
                             options={exam.batches?.map(b => ({ label: `${exam.course?.name ? `${exam.course.name} - ` : ''}${b.name.toLowerCase().startsWith('section') || b.name.toLowerCase().startsWith('batch') ? b.name : `Section ${b.name}`}`, value: b._id })) || []}
                         />
                     </div>
+                    <Button
+                        variant={isLocked ? "outline" : "default"}
+                        onClick={handlePublishToggle}
+                        disabled={publishing || saving || !selectedBatch}
+                        className={isLocked ? "border-rose-200 text-rose-600 hover:bg-rose-50" : "shadow-lg shadow-premium-blue/25"}
+                    >
+                        {publishing ? <LoadingSpinner size="sm" className="mr-2" /> : isLocked ? <Unlock size={16} className="mr-2" /> : <Lock size={16} className="mr-2" />}
+                        {isLocked ? "Unpublish Results" : "Publish Results"}
+                    </Button>
                     <Button 
                         onClick={handleSave} 
                         disabled={saving || isLocked || !selectedBatch} 
@@ -226,6 +277,13 @@ export default function OfflineExamMarksPage({ params }) {
             {!selectedBatch ? (
                 <Card className="p-12 text-center text-slate-500 border-dashed">
                     Select a batch to begin entering marks.
+                </Card>
+            ) : loadError ? (
+                <Card className="p-12 text-center text-rose-600 border-dashed space-y-3">
+                    <p className="font-medium">{loadError}</p>
+                    <Button type="button" variant="outline" onClick={() => fetchResults(selectedBatch)}>
+                        Retry Loading
+                    </Button>
                 </Card>
             ) : studentsData.length === 0 ? (
                 <Card className="p-12 text-center text-slate-500 border-dashed">

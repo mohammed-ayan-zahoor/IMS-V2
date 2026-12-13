@@ -5,6 +5,9 @@ import Exam from '@/models/Exam';
 import Batch from '@/models/Batch';
 import '@/models/Course'; // Ensure Course schema is registered for population
 import ExamSubmission from '@/models/ExamSubmission';
+import OfflineExamResult from '@/models/OfflineExamResult';
+import '@/models/OfflineExam';
+import '@/models/Subject';
 
 export const dynamic = 'force-dynamic';
 
@@ -155,7 +158,55 @@ export async function GET(req) {
             };
         });
 
-        return Response.json({ exams: examsWithStatus });
+        // 5. Published Offline Exam Results for this student
+        const rawOfflineResults = await OfflineExamResult.find({
+            student: session.user.id,
+            deletedAt: null
+        })
+            .populate({
+                path: 'exam',
+                select: 'title examType status subjects course session createdAt',
+                populate: [
+                    { path: 'course', select: 'name code' },
+                    { path: 'session', select: 'name' }
+                ]
+            })
+            .populate('marks.subject', 'name code')
+            .sort({ updatedAt: -1 })
+            .lean();
+
+        const offlineResults = rawOfflineResults
+            .filter(r => r.exam && r.exam.status === 'published')
+            .map(r => {
+                const subMaxMap = new Map(
+                    (r.exam.subjects || []).map(s => [String(s.subject), { maxMarks: s.maxMarks, passingMarks: s.passingMarks }])
+                );
+                return {
+                    _id: r._id,
+                    examTitle: r.exam.title,
+                    examType: r.exam.examType,
+                    courseName: r.exam.course?.name || '',
+                    sessionName: r.exam.session?.name || '',
+                    totalObtainedMarks: r.totalObtainedMarks,
+                    totalMaxMarks: r.totalMaxMarks,
+                    percentage: r.percentage,
+                    overallGrade: r.overallGrade,
+                    overallResult: r.overallResult,
+                    teacherRemarks: r.teacherRemarks || '',
+                    marks: (r.marks || []).map(m => {
+                        const cfg = subMaxMap.get(String(m.subject?._id || m.subject)) || {};
+                        return {
+                            subjectName: m.subject?.name || 'Subject',
+                            obtainedMarks: m.obtainedMarks,
+                            maxMarks: cfg.maxMarks ?? null,
+                            isAbsent: m.isAbsent,
+                            isNotAppeared: m.isNotAppeared
+                        };
+                    })
+                };
+            });
+
+        return Response.json({ exams: examsWithStatus, offlineResults });
 
     } catch (error) {
         console.error('Error fetching student exams:', error);

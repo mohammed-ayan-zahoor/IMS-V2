@@ -115,6 +115,69 @@ class ExamModel {
   }
 }
 
+class OfflineExamResultModel {
+  final String examTitle;
+  final String courseName;
+  final String sessionName;
+  final double totalObtainedMarks;
+  final double totalMaxMarks;
+  final double percentage;
+  final String overallGrade;
+  final String overallResult;
+  final List<OfflineSubjectMarkModel> marks;
+
+  OfflineExamResultModel({
+    required this.examTitle,
+    required this.courseName,
+    required this.sessionName,
+    required this.totalObtainedMarks,
+    required this.totalMaxMarks,
+    required this.percentage,
+    required this.overallGrade,
+    required this.overallResult,
+    required this.marks,
+  });
+
+  factory OfflineExamResultModel.fromJson(Map<String, dynamic> json) {
+    double number(dynamic value) => value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
+    return OfflineExamResultModel(
+      examTitle: json['examTitle']?.toString() ?? 'Offline Exam',
+      courseName: json['courseName']?.toString() ?? '',
+      sessionName: json['sessionName']?.toString() ?? '',
+      totalObtainedMarks: number(json['totalObtainedMarks']),
+      totalMaxMarks: number(json['totalMaxMarks']),
+      percentage: number(json['percentage']),
+      overallGrade: json['overallGrade']?.toString() ?? '',
+      overallResult: json['overallResult']?.toString() ?? '',
+      marks: ((json['marks'] as List?) ?? [])
+          .whereType<Map>()
+          .map((mark) => OfflineSubjectMarkModel.fromJson(Map<String, dynamic>.from(mark)))
+          .toList(),
+    );
+  }
+}
+
+class OfflineSubjectMarkModel {
+  final String subjectName;
+  final double? obtainedMarks;
+  final double? maxMarks;
+  final bool isAbsent;
+  final bool isNotAppeared;
+
+  OfflineSubjectMarkModel({required this.subjectName, this.obtainedMarks, this.maxMarks, required this.isAbsent, required this.isNotAppeared});
+
+  factory OfflineSubjectMarkModel.fromJson(Map<String, dynamic> json) {
+    double? number(dynamic value) => value is num ? value.toDouble() : double.tryParse('$value');
+    return OfflineSubjectMarkModel(
+      subjectName: json['subjectName']?.toString() ?? 'Subject',
+      obtainedMarks: number(json['obtainedMarks']),
+      maxMarks: number(json['maxMarks']),
+      isAbsent: json['isAbsent'] == true,
+      isNotAppeared: json['isNotAppeared'] == true,
+    );
+  }
+}
+
 class ExamQuestionModel {
   final String id;
   final String text;

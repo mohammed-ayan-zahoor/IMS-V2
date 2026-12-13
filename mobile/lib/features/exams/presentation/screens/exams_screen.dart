@@ -257,7 +257,7 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
                     controller: _tabController,
                     children: [
                       _buildExamsList(context, provider, provider.availableExams, 'No available exams at this time.'),
-                      _buildExamsList(context, provider, provider.completedExams, 'No completed exam records.'),
+                      _buildExamsList(context, provider, provider.completedExams, 'No completed exam records.', offlineResults: provider.offlineResults),
                       _buildExamsList(context, provider, provider.upcomingOrMissedExams, 'No upcoming or missed exams.'),
                     ],
                   ),
@@ -267,8 +267,8 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildExamsList(BuildContext context, ExamsProvider provider, List<ExamModel> list, String emptyMsg) {
-    if (list.isEmpty) {
+  Widget _buildExamsList(BuildContext context, ExamsProvider provider, List<ExamModel> list, String emptyMsg, {List<OfflineExamResultModel> offlineResults = const []}) {
+    if (list.isEmpty && offlineResults.isEmpty) {
       return Center(
         child: Text(
           emptyMsg,
@@ -279,9 +279,13 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
 
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: list.length,
+      itemCount: list.length + offlineResults.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
+        if (index >= list.length) {
+          final result = offlineResults[index - list.length];
+          return _buildOfflineResultCard(result);
+        }
         final exam = list[index];
         final isAvailable = exam.submissionStatus == 'available' || exam.submissionStatus == 'in_progress';
         final isCompleted = exam.submissionStatus == 'submitted';
@@ -470,6 +474,57 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
           ),
         );
       },
+    );
+  }
+
+  Widget _buildOfflineResultCard(OfflineExamResultModel result) {
+    final passed = result.overallResult.toLowerCase() == 'pass' || result.overallResult.toLowerCase() == 'promoted';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFC4C6CF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.assignment_turned_in_outlined, color: Color(0xFF002045), size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text(result.examTitle, style: GoogleFonts.hankenGrotesk(fontSize: 16, fontWeight: FontWeight.bold, color: const Color(0xFF0D1C2E)))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(color: passed ? const Color(0xFFE6F4EA) : const Color(0xFFFCE8E6), borderRadius: BorderRadius.circular(20)),
+                child: Text(result.overallResult.toUpperCase(), style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.bold, color: passed ? const Color(0xFF137333) : const Color(0xFFB3261E))),
+              ),
+            ],
+          ),
+          if (result.courseName.isNotEmpty || result.sessionName.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text([result.courseName, result.sessionName].where((value) => value.isNotEmpty).join(' • '), style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFF545F72))),
+          ],
+          const SizedBox(height: 12),
+          ...result.marks.map((mark) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(mark.subjectName, style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFF0D1C2E)))),
+                    Text(mark.isAbsent ? 'Absent' : mark.isNotAppeared ? 'N/A' : '${mark.obtainedMarks?.toStringAsFixed(0) ?? '—'}${mark.maxMarks == null ? '' : ' / ${mark.maxMarks!.toStringAsFixed(0)}'}', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: const Color(0xFF0D1C2E))),
+                  ],
+                ),
+              )),
+          const Divider(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Total: ${result.totalObtainedMarks.toStringAsFixed(0)} / ${result.totalMaxMarks.toStringAsFixed(0)}', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF0D1C2E))),
+              Text('${result.percentage.toStringAsFixed(1)}%${result.overallGrade.isEmpty ? '' : ' · ${result.overallGrade}'}', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF002045))),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

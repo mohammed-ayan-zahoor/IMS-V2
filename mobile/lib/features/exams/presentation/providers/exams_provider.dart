@@ -8,10 +8,12 @@ class ExamsProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   List<ExamModel> _exams = [];
+  List<OfflineExamResultModel> _offlineResults = [];
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   List<ExamModel> get exams => _exams;
+  List<OfflineExamResultModel> get offlineResults => _offlineResults;
 
   List<ExamModel> get availableExams =>
       _exams.where((e) => e.submissionStatus == 'available' || e.submissionStatus == 'in_progress').toList();
@@ -50,7 +52,9 @@ class ExamsProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _exams = await _repository.fetchStudentExams();
+      final data = await _repository.fetchStudentExamData();
+      _exams = data['exams'] as List<ExamModel>;
+      _offlineResults = data['offlineResults'] as List<OfflineExamResultModel>;
     } catch (e) {
       _errorMessage = 'Failed to load exams.';
     } finally {

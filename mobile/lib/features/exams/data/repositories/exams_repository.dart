@@ -6,17 +6,29 @@ class ExamsRepository {
   final ApiClient _apiClient = ApiClient();
 
   Future<List<ExamModel>> fetchStudentExams() async {
+    final data = await fetchStudentExamData();
+    return data['exams'] as List<ExamModel>;
+  }
+
+  Future<Map<String, Object>> fetchStudentExamData() async {
     try {
       final response = await _apiClient.get(ApiEndpoints.examsStudent);
-      if (response.statusCode == 200 && response.data != null && response.data['exams'] is List) {
-        return (response.data['exams'] as List)
-            .map((e) => ExamModel.fromJson(e))
-            .toList();
+      if (response.statusCode == 200 && response.data != null) {
+        final rawExams = response.data['exams'];
+        final rawOfflineResults = response.data['offlineResults'];
+        return {
+          'exams': rawExams is List
+              ? rawExams.whereType<Map>().map((e) => ExamModel.fromJson(Map<String, dynamic>.from(e))).toList()
+              : <ExamModel>[],
+          'offlineResults': rawOfflineResults is List
+              ? rawOfflineResults.whereType<Map>().map((r) => OfflineExamResultModel.fromJson(Map<String, dynamic>.from(r))).toList()
+              : <OfflineExamResultModel>[],
+        };
       }
     } catch (e) {
       print('ExamsRepository fetchStudentExams error: $e');
     }
-    return [];
+    return {'exams': <ExamModel>[], 'offlineResults': <OfflineExamResultModel>[]};
   }
 
   Future<Map<String, dynamic>?> startExam(String examId) async {

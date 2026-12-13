@@ -22,6 +22,7 @@ import Badge from "@/components/ui/Badge";
 export default function StudentExamList() {
     const router = useRouter();
     const [exams, setExams] = useState([]);
+    const [offlineResults, setOfflineResults] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -35,6 +36,7 @@ export default function StudentExamList() {
             if (!res.ok) throw new Error("Failed to fetch exams");
             const data = await res.json();
             setExams(data.exams || []);
+            setOfflineResults(data.offlineResults || []);
         } catch (err) {
             console.error(err);
             setError("Could not load your exams. Please try again later.");
@@ -137,7 +139,45 @@ export default function StudentExamList() {
                 </section>
             )}
 
-            {exams.length === 0 && (
+            {offlineResults.length > 0 && (
+                <section className="space-y-4">
+                    <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <CheckCircle2 className="text-emerald-600" size={20} />
+                        Published Offline Exam Results
+                    </h2>
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        {offlineResults.map(res => (
+                            <div key={res._id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-xs">
+                                <div className="flex items-start justify-between gap-2">
+                                    <div>
+                                        <h3 className="font-bold text-slate-900">{res.examTitle}</h3>
+                                        <p className="text-xs text-slate-500">{res.courseName}{res.sessionName ? ` · ${res.sessionName}` : ''}</p>
+                                    </div>
+                                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${res.overallResult === 'pass' || res.overallResult === 'promoted' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                                        {res.overallResult}
+                                    </span>
+                                </div>
+                                <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                                    {res.marks.map((m, idx) => (
+                                        <div key={idx} className="py-1.5 flex items-center justify-between text-xs">
+                                            <span className="text-slate-700 font-medium">{m.subjectName}</span>
+                                            <span className="font-mono font-semibold text-slate-900">
+                                                {m.isAbsent ? 'Absent' : m.isNotAppeared ? 'N/A' : `${m.obtainedMarks ?? '—'}${m.maxMarks ? ` / ${m.maxMarks}` : ''}`}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-800">
+                                    <span>Total: {res.totalObtainedMarks} / {res.totalMaxMarks}</span>
+                                    <span>{res.percentage}%{res.overallGrade ? ` (${res.overallGrade})` : ''}</span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {exams.length === 0 && offlineResults.length === 0 && (
                 <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-200">
                     <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
                         <FileText className="text-slate-300" size={32} />
