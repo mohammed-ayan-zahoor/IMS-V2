@@ -29,7 +29,7 @@ export default function WebsiteResultsAdminPage() {
                 setExams(data.exams || []);
                 setHiddenExams((data.config?.hiddenExams || []).map(String));
                 setCustomTitle(data.config?.customTitle || 'Student Examination Results');
-                setCustomSubtitle(data.config?.customSubtitle || 'Enter your Enrollment Number and Date of Birth to view your exam results.');
+                setCustomSubtitle(data.config?.customSubtitle || 'Enter your enrollment number or GR number and date of birth to view your exam results.');
             } else {
                 toast.error(data.error || 'Failed to load results configuration');
             }
@@ -92,7 +92,7 @@ export default function WebsiteResultsAdminPage() {
                         Website Results Portal
                     </h1>
                     <p className="text-xs text-slate-500 font-medium mt-0.5">
-                        Control which offline examinations appear on your public student result verification page.
+                        Control which published offline examinations appear on your public student result verification page.
                     </p>
                 </div>
 
@@ -129,6 +129,10 @@ export default function WebsiteResultsAdminPage() {
                         </div>
                     </div>
 
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                        <strong>To declare results:</strong> save students’ marks in Offline Exams → Manage Marks, then select <strong>Publish Results</strong>. The exam must belong to the active session. It will appear below; leave it set to <strong>Visible on Portal</strong> and save this page.
+                    </div>
+
                     {/* Consolidated Settings Card */}
                     <div className="bg-white rounded-xl border border-slate-200/80 p-5 space-y-6">
                         {/* Section 1: Banner Text Settings */}
@@ -155,7 +159,7 @@ export default function WebsiteResultsAdminPage() {
                                         type="text"
                                         value={customSubtitle}
                                         onChange={(e) => setCustomSubtitle(e.target.value)}
-                                        placeholder="Enter your Enrollment Number and Date of Birth to view your exam results."
+                                        placeholder="Enter your enrollment number or GR number and date of birth to view your exam results."
                                         className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-900 text-xs font-medium outline-none focus:border-slate-400 transition"
                                     />
                                 </div>

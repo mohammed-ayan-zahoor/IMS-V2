@@ -20,7 +20,7 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         Provider.of<ExamsProvider>(context, listen: false).loadExams(refresh: true);
@@ -244,6 +244,7 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
               tabs: const [
                 Tab(text: 'Available'),
                 Tab(text: 'Completed'),
+                Tab(text: 'Offline Results'),
                 Tab(text: 'Upcoming'),
               ],
             ),
@@ -257,7 +258,8 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
                     controller: _tabController,
                     children: [
                       _buildExamsList(context, provider, provider.availableExams, 'No available exams at this time.'),
-                      _buildExamsList(context, provider, provider.completedExams, 'No completed exam records.', offlineResults: provider.offlineResults),
+                      _buildExamsList(context, provider, provider.completedExams, 'No completed online exam records.'),
+                      _buildOfflineResultsList(provider.offlineResults),
                       _buildExamsList(context, provider, provider.upcomingOrMissedExams, 'No upcoming or missed exams.'),
                     ],
                   ),
@@ -267,8 +269,8 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildExamsList(BuildContext context, ExamsProvider provider, List<ExamModel> list, String emptyMsg, {List<OfflineExamResultModel> offlineResults = const []}) {
-    if (list.isEmpty && offlineResults.isEmpty) {
+  Widget _buildExamsList(BuildContext context, ExamsProvider provider, List<ExamModel> list, String emptyMsg) {
+    if (list.isEmpty) {
       return Center(
         child: Text(
           emptyMsg,
@@ -279,13 +281,9 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
 
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: list.length + offlineResults.length,
+      itemCount: list.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
-        if (index >= list.length) {
-          final result = offlineResults[index - list.length];
-          return _buildOfflineResultCard(result);
-        }
         final exam = list[index];
         final isAvailable = exam.submissionStatus == 'available' || exam.submissionStatus == 'in_progress';
         final isCompleted = exam.submissionStatus == 'submitted';
@@ -474,6 +472,27 @@ class _ExamsScreenState extends State<ExamsScreen> with SingleTickerProviderStat
           ),
         );
       },
+    );
+  }
+
+  Widget _buildOfflineResultsList(List<OfflineExamResultModel> results) {
+    if (results.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: const [
+          SizedBox(
+            height: 320,
+            child: Center(child: Text('No published offline exam results yet.')),
+          ),
+        ],
+      );
+    }
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      itemCount: results.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) => _buildOfflineResultCard(results[index]),
     );
   }
 

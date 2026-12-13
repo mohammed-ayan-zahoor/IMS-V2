@@ -231,7 +231,7 @@ export default function AdminLayout({ children }) {
             permission: ["learning_attendance", "learning_exams", "learning_question_bank", "learning_notices", "learning_materials", "learning_calendar"],
             items: [
                 { label: "Attendance", icon: Calendar, href: "/admin/attendance", role: ["admin", "super_admin", "instructor", "staff"], permission: "learning_attendance" },
-                { label: "Online Exams", icon: FileSignature, href: "/admin/exams", role: ["admin", "super_admin", "instructor", "staff"], permission: "learning_exams" },
+                { label: "Exams", icon: FileSignature, href: "/admin/exams", role: ["admin", "super_admin", "instructor", "staff"], permission: "learning_exams" },
                 { label: "Question Bank", icon: Database, href: "/admin/question-bank", role: ["admin", "super_admin", "instructor", "staff"], permission: "learning_question_bank" },
                 { label: "Notices", icon: Megaphone, href: "/admin/notices", role: ["admin", "super_admin", "instructor", "staff"], permission: "learning_notices" },
                 { label: "Materials", icon: FileText, href: "/admin/materials", role: ["admin", "super_admin", "instructor", "staff"], permission: "learning_materials" },

@@ -18,8 +18,8 @@ export async function GET() {
         const mtimeMs = fileStats?.mtimeMs ? Math.floor(fileStats.mtimeMs) : 0;
 
         // Dynamically resolve version from mobile/pubspec.yaml if present
-        let version = "0.1.0+14";
-        let versionCode = 14;
+        let version = "0.1.0+15";
+        let versionCode = 15;
         try {
             const pubspecPath = path.join(process.cwd(), "mobile/pubspec.yaml");
             if (fs.existsSync(pubspecPath)) {
@@ -45,7 +45,7 @@ export async function GET() {
             fileSize: fileSize,
             fileSizeFormatted: `${sizeMb} MB`,
             downloadUrl: "/api/v1/app/download",
-            releaseNotes: "Parents can sign in with mobile number plus child letter; matching schools are selected by name when needed. Students can view published offline exam results.",
+            releaseNotes: "Parents can sign in with mobile number plus child letter. Students can view published offline exam results in a dedicated tab.",
             forceUpdate: false,
         });
     } catch (error) {

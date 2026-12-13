@@ -2,6 +2,7 @@ import { connectDB } from "@/lib/mongodb";
 import Institute from "@/models/Institute";
 import WebsiteConfig from "@/models/WebsiteConfig";
 import User from "@/models/User";
+import Membership from "@/models/Membership";
 import Session from "@/models/Session";
 import OfflineExam from "@/models/OfflineExam";
 import OfflineExamResult from "@/models/OfflineExamResult";
@@ -43,6 +44,40 @@ function resetAttempts(key) {
     rateLimitMap.delete(key);
 }
 
+function escapeRegex(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parseDateOnly(value) {
+    const match = typeof value === 'string' && value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const [, year, month, day] = match;
+    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return null;
+    return value;
+}
+
+function dateInTimezone(value, timeZone) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(date);
+    const fields = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+    return `${fields.year}-${fields.month}-${fields.day}`;
+}
+
+function dateInTimezoneOrUtc(value, timeZone) {
+    try {
+        return dateInTimezone(value, timeZone);
+    } catch (_) {
+        return dateInTimezone(value, 'UTC');
+    }
+}
+
 export async function POST(req) {
     try {
         const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'anonymous';
@@ -62,7 +97,7 @@ export async function POST(req) {
 
         if (!instituteCode || !enrollmentNumber || !dateOfBirth) {
             return Response.json(
-                { error: "Please enter both your Enrollment Number and complete Date of Birth." },
+                { error: "Please enter your student ID and complete Date of Birth." },
                 { status: 400 }
             );
         }
@@ -70,7 +105,7 @@ export async function POST(req) {
         // 1. Resolve Institute
         let institute = await Institute.findOne({
             code: { $regex: new RegExp(`^${instituteCode.trim()}$`, 'i') }
-        }).select('name type branding address contactPhone contactEmail code');
+        }).select('name type branding address contactPhone contactEmail code settings.timezone');
 
         let config = null;
         if (institute) {
@@ -80,7 +115,7 @@ export async function POST(req) {
                 subdomain: { $regex: new RegExp(`^${instituteCode.trim()}$`, 'i') } 
             });
             if (config) {
-                institute = await Institute.findById(config.instituteId).select('name type branding address contactPhone contactEmail code');
+                institute = await Institute.findById(config.instituteId).select('name type branding address contactPhone contactEmail code settings.timezone');
             }
         }
 
@@ -123,33 +158,46 @@ export async function POST(req) {
 
         // 3. Find Student by Enrollment Number
         const cleanEnrollment = enrollmentNumber.trim();
-        const student = await User.findOne({
+        const exactStudentId = new RegExp(`^${escapeRegex(cleanEnrollment)}$`, 'i');
+        const instituteStudentIds = await Membership.distinct('user', {
             institute: institute._id,
             role: 'student',
-            enrollmentNumber: { $regex: new RegExp(`^${cleanEnrollment}$`, 'i') }
-        }).select('profile enrollmentNumber');
+            isActive: true
+        });
+        const students = await User.find({
+            role: 'student',
+            deletedAt: null,
+            $and: [
+                { $or: [{ institute: institute._id }, { _id: { $in: instituteStudentIds } }] },
+                { $or: [{ enrollmentNumber: exactStudentId }, { grNumber: exactStudentId }] }
+            ]
+        }).select('profile enrollmentNumber grNumber').limit(10).lean();
 
-        const notFoundError = "We couldn't match that Enrollment Number and Date of Birth. Double-check both — the enrollment number is on your admit card.";
+        const notFoundError = "We couldn't match that student ID and date of birth. Check the enrollment number or GR number and date on your student card.";
 
-        if (!student) {
+        if (!students.length) {
             recordFailedAttempt(ip);
             return Response.json({ error: notFoundError }, { status: 404 });
         }
 
-        // 4. Verify Date of Birth (calendar date YYYY-MM-DD comparison)
-        const studentDob = student.profile?.dateOfBirth;
-        if (!studentDob) {
+        // Compare date-only values in the institute's local timezone. DOBs imported
+        // as local midnight can serialize to the previous UTC calendar date.
+        const inputDobStr = parseDateOnly(dateOfBirth);
+        const configuredTimeZone = institute.settings?.timezone;
+        const timeZone = configuredTimeZone && configuredTimeZone !== 'UTC'
+            ? configuredTimeZone
+            : 'Asia/Kolkata';
+        const matchingStudents = students.filter((student) => {
+            if (!student.profile?.dateOfBirth || !inputDobStr) return false;
+            return dateInTimezoneOrUtc(student.profile.dateOfBirth, timeZone) === inputDobStr;
+        });
+
+        if (matchingStudents.length !== 1) {
             recordFailedAttempt(ip);
             return Response.json({ error: notFoundError }, { status: 404 });
         }
-
-        const studentDobStr = new Date(studentDob).toISOString().slice(0, 10);
-        const inputDobStr = new Date(dateOfBirth).toISOString().slice(0, 10);
-
-        if (studentDobStr !== inputDobStr) {
-            recordFailedAttempt(ip);
-            return Response.json({ error: notFoundError }, { status: 404 });
-        }
+        const student = matchingStudents[0];
+        const studentDobStr = dateInTimezoneOrUtc(student.profile.dateOfBirth, timeZone) || inputDobStr;
 
         // Success: Reset rate limit counter for this IP
         resetAttempts(ip);

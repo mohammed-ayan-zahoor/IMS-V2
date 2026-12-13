@@ -61,7 +61,7 @@ export async function GET(req) {
             config: {
                 hiddenExams: config.resultsPage?.hiddenExams || [],
                 customTitle: config.resultsPage?.customTitle || 'Student Examination Results',
-                customSubtitle: config.resultsPage?.customSubtitle || 'Enter your Enrollment Number and Date of Birth to view your statement of marks.'
+                customSubtitle: config.resultsPage?.customSubtitle || 'Enter your enrollment number or GR number and date of birth to view your statement of marks.'
             }
         });
     } catch (error) {
@@ -85,7 +85,7 @@ export async function POST(req) {
                 $set: {
                     'resultsPage.hiddenExams': Array.isArray(hiddenExams) ? hiddenExams : [],
                     'resultsPage.customTitle': customTitle?.trim() || 'Student Examination Results',
-                    'resultsPage.customSubtitle': customSubtitle?.trim() || 'Enter your Enrollment Number and Date of Birth to view your statement of marks.'
+                    'resultsPage.customSubtitle': customSubtitle?.trim() || 'Enter your enrollment number or GR number and date of birth to view your statement of marks.'
                 }
             },
             { new: true, upsert: true }

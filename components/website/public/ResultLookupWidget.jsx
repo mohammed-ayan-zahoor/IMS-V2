@@ -74,7 +74,8 @@ export default function ResultLookupWidget({
         const m = parseInt(month, 10);
         const y = parseInt(year, 10);
 
-        if (!day || !month || !year || isNaN(d) || isNaN(m) || isNaN(y) || d < 1 || d > 31 || m < 1 || m > 12 || y < 1900 || y > new Date().getFullYear()) {
+        const checkedDate = new Date(Date.UTC(y, m - 1, d));
+        if (!day || !month || !year || isNaN(d) || isNaN(m) || isNaN(y) || d < 1 || d > 31 || m < 1 || m > 12 || y < 1900 || y > new Date().getFullYear() || checkedDate.getUTCFullYear() !== y || checkedDate.getUTCMonth() !== m - 1 || checkedDate.getUTCDate() !== d) {
             setStatus('error');
             setErrorMessage("Please enter a valid date of birth (Day / Month / Year).");
             return;
@@ -208,7 +209,7 @@ export default function ResultLookupWidget({
                                     Check your result
                                 </h2>
                                 <p className="text-sm sm:text-base leading-relaxed text-[#475569]">
-                                    Enter your student enrollment number and date of birth to view and download your official statement of marks for the {sessionLabel} session.
+                                    Enter your enrollment number or GR number and date of birth to view and download your official statement of marks for the {sessionLabel} session.
                                 </p>
                             </div>
 
@@ -244,7 +245,7 @@ export default function ResultLookupWidget({
                                         htmlFor="enrollment-input" 
                                         className="block text-sm sm:text-base font-semibold text-[#0f172a] tracking-wide"
                                     >
-                                        Enrollment number <span className="text-[#dc2626]">*</span>
+                                        Student ID (Enrollment or GR number) <span className="text-[#dc2626]">*</span>
                                     </label>
                                     <input
                                         id="enrollment-input"
@@ -254,13 +255,13 @@ export default function ResultLookupWidget({
                                             setEnrollmentNumber(e.target.value.toUpperCase());
                                             if (status === 'error') setStatus('idle');
                                         }}
-                                        placeholder="e.g. STU-2025-001"
+                                        placeholder="Enter the ID shown on your student card"
                                         required
                                         autoComplete="off"
                                         className="form-input-box w-full px-4 py-3.5 text-base sm:text-lg font-mono font-bold uppercase tracking-wider"
                                     />
                                     <span className="block text-xs text-[#64748b]">
-                                        As printed on your admit card or student ID
+                                        Enter the enrollment number or GR number exactly as shown on your student card or admit card.
                                     </span>
                                 </div>
 
