@@ -39,6 +39,9 @@ class _LoginScreenState extends State<LoginScreen>
   Color _emailIconColor = const Color(0xFF545F72);
   Color _passwordIconColor = const Color(0xFF545F72);
 
+  bool get _isParentLoginValue =>
+      RegExp(r'^\d{10}[A-Za-z]$').hasMatch(_emailController.text.trim());
+
   // Shake Animation
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnimation;
@@ -94,6 +97,7 @@ class _LoginScreenState extends State<LoginScreen>
   void _onEmailChanged() {
     final text = _emailController.text.trim();
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (mounted) setState(() {});
     _debounceTimer?.cancel();
     if (text.isEmpty) {
       if (!authProvider.isSchoolMobileLoginInstitute) {
@@ -101,6 +105,9 @@ class _LoginScreenState extends State<LoginScreen>
       }
       return;
     }
+
+    // The server resolves this identifier across the enabled schools.
+    if (RegExp(r'^\d{10}[A-Za-z]$').hasMatch(text)) return;
 
     // Once a target school is selected, a phone+child-letter value is a login
     // identifier, not an institute code. Keep the selected institute context.
@@ -138,9 +145,7 @@ class _LoginScreenState extends State<LoginScreen>
     final password = _passwordController.text;
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final validEmail = email.contains('@');
-    final validParentUsername =
-        authProvider.isSchoolMobileLoginInstitute &&
-        RegExp(r'^\d{10}[A-Za-z]$').hasMatch(email);
+    final validParentUsername = RegExp(r'^\d{10}[A-Za-z]$').hasMatch(email);
 
     setState(() {
       _emailHasError = email.isEmpty || (!validEmail && !validParentUsername);
@@ -159,7 +164,7 @@ class _LoginScreenState extends State<LoginScreen>
     final success = await authProvider.login(
       email: email,
       password: password,
-      instituteCode: authProvider.instituteCode,
+      instituteCode: validParentUsername ? null : authProvider.instituteCode,
     );
 
     if (mounted) {
@@ -522,10 +527,11 @@ class _LoginScreenState extends State<LoginScreen>
                             children: [
                               // Input Group: Email or school parent username
                               Text(
-                                authProvider.isSchoolMobileLoginInstitute
+                                authProvider.isSchoolMobileLoginInstitute ||
+                                        _isParentLoginValue
                                     ? 'MOBILE NUMBER + CHILD LETTER'
                                     : authProvider.instituteCode == null
-                                    ? 'EMAIL ADDRESS OR CAMPUS CODE'
+                                    ? 'EMAIL, PHONE USERNAME, OR CAMPUS CODE'
                                     : 'EMAIL ADDRESS',
                                 style: GoogleFonts.inter(
                                   color: const Color(0xFF545F72),
@@ -564,13 +570,15 @@ class _LoginScreenState extends State<LoginScreen>
                                         keyboardType:
                                             authProvider
                                                     .isSchoolMobileLoginInstitute ||
+                                                _isParentLoginValue ||
                                                 authProvider.instituteCode ==
                                                     null
                                             ? TextInputType.text
                                             : TextInputType.emailAddress,
                                         textCapitalization:
                                             authProvider
-                                                .isSchoolMobileLoginInstitute
+                                                    .isSchoolMobileLoginInstitute ||
+                                                _isParentLoginValue
                                             ? TextCapitalization.characters
                                             : TextCapitalization.none,
                                         autocorrect: false,
@@ -581,8 +589,8 @@ class _LoginScreenState extends State<LoginScreen>
                                         ),
                                         decoration: InputDecoration(
                                           prefixIcon: Icon(
-                                            authProvider
-                                                    .isSchoolMobileLoginInstitute
+                                            authProvider.isSchoolMobileLoginInstitute ||
+                                                    _isParentLoginValue
                                                 ? Icons.phone_outlined
                                                 : Icons.mail_outline,
                                             color: _emailHasError
@@ -592,11 +600,12 @@ class _LoginScreenState extends State<LoginScreen>
                                           ),
                                           hintText:
                                               authProvider
-                                                  .isSchoolMobileLoginInstitute
+                                                      .isSchoolMobileLoginInstitute ||
+                                                  _isParentLoginValue
                                               ? '9876543210A'
                                               : authProvider.instituteCode ==
                                                     null
-                                              ? 'Email or campus code'
+                                              ? 'Email, campus code, or 9876543210A'
                                               : 'name@quantech.edu',
                                           hintStyle: GoogleFonts.inter(
                                             color: const Color(
