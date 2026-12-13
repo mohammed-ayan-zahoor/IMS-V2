@@ -7,6 +7,7 @@ class ApiEndpoints {
   static const String session = '$host/api/auth/session';
   static const String csrf = '$host/api/auth/csrf';
   static const String lookupInstitute = '/auth/lookup-institute';
+  static const String lookupParentLogin = '/auth/lookup-parent-login';
 
   /// Resolves relative image/asset URLs against host
   static String? resolveUrl(String? url) {

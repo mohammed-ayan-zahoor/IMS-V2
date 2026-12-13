@@ -161,10 +161,45 @@ class _LoginScreenState extends State<LoginScreen>
       _isAuthenticating = true;
     });
 
+    String? loginInstituteCode = validParentUsername
+        ? null
+        : authProvider.instituteCode;
+    if (validParentUsername) {
+      final matchingInstitutes = await authProvider.lookupParentLoginInstitutes(
+        email,
+      );
+      if (!mounted) return;
+      if (matchingInstitutes.length > 1) {
+        loginInstituteCode = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Choose your school'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: matchingInstitutes.map((institute) {
+                final code = institute['code']?.toString();
+                return ListTile(
+                  title: Text(institute['name']?.toString() ?? 'School'),
+                  onTap: code == null
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(code),
+                );
+              }).toList(),
+            ),
+          ),
+        );
+        if (loginInstituteCode == null) {
+          setState(() => _isAuthenticating = false);
+          return;
+        }
+      }
+    }
+
     final success = await authProvider.login(
       email: email,
       password: password,
-      instituteCode: validParentUsername ? null : authProvider.instituteCode,
+      instituteCode: loginInstituteCode,
+      resolveParentInstitute: validParentUsername,
     );
 
     if (mounted) {

@@ -281,6 +281,37 @@ class ApiClient {
     return null;
   }
 
+  Future<List<Map<String, dynamic>>> lookupParentLoginInstitutes(String username) async {
+    try {
+      final res = await _dio.post(
+        ApiEndpoints.lookupParentLogin,
+        data: {'username': username.trim().toUpperCase()},
+        options: Options(
+          headers: {'Accept': 'application/json'},
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      Map<String, dynamic>? data;
+      if (res.data is Map) {
+        data = Map<String, dynamic>.from(res.data);
+      } else if (res.data is String && (res.data as String).isNotEmpty) {
+        try {
+          data = Map<String, dynamic>.from(jsonDecode(res.data));
+        } catch (_) {}
+      }
+      final institutes = data?['institutes'];
+      if (res.statusCode == 200 && institutes is List) {
+        return institutes
+            .whereType<Map>()
+            .map((institute) => Map<String, dynamic>.from(institute))
+            .toList();
+      }
+    } catch (e) {
+      _log('[Auth] lookupParentLoginInstitutes error: $e');
+    }
+    return [];
+  }
+
   Future<void> _restoreSession() async {
     try {
       String? token = await _storage.read(key: 'session_token');

@@ -18,8 +18,8 @@ export async function GET() {
         const mtimeMs = fileStats?.mtimeMs ? Math.floor(fileStats.mtimeMs) : 0;
 
         // Dynamically resolve version from mobile/pubspec.yaml if present
-        let version = "0.1.0+12";
-        let versionCode = 12;
+        let version = "0.1.0+13";
+        let versionCode = 13;
         try {
             const pubspecPath = path.join(process.cwd(), "mobile/pubspec.yaml");
             if (fs.existsSync(pubspecPath)) {
@@ -45,7 +45,7 @@ export async function GET() {
             fileSize: fileSize,
             fileSizeFormatted: `${sizeMb} MB`,
             downloadUrl: "/api/v1/app/download",
-            releaseNotes: "Parents at participating schools can sign in with their mobile number plus child letter, without entering a school code.",
+            releaseNotes: "Parents can sign in with mobile number plus child letter; matching schools are selected by name when needed.",
             forceUpdate: false,
         });
     } catch (error) {

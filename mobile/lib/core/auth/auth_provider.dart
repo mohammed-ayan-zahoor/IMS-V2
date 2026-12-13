@@ -342,6 +342,10 @@ class AuthProvider extends ChangeNotifier {
     return result;
   }
 
+  Future<List<Map<String, dynamic>>> lookupParentLoginInstitutes(
+    String username,
+  ) => _apiClient.lookupParentLoginInstitutes(username);
+
   void clearDetectedInstitute() {
     if (_detectedInstitute != null) {
       _detectedInstitute = null;
@@ -398,6 +402,7 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String password,
     String? instituteCode,
+    bool resolveParentInstitute = false,
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -407,7 +412,9 @@ class AuthProvider extends ChangeNotifier {
       final success = await _apiClient.login(
         email,
         password,
-        instituteCode: instituteCode ?? this.instituteCode,
+        instituteCode: resolveParentInstitute
+            ? instituteCode
+            : instituteCode ?? this.instituteCode,
       );
       if (success) {
         final sessionData = await _apiClient.checkSession();
@@ -427,8 +434,9 @@ class AuthProvider extends ChangeNotifier {
         notifyListeners();
         return true;
       } else {
-        _errorMessage =
-            'Invalid credentials or institute code. Please try again.';
+        _errorMessage = resolveParentInstitute
+            ? 'Parent login failed. Check the exact phone number and child letter assigned to this student, and confirm the account was included in the school migration.'
+            : 'Invalid credentials or institute code. Please try again.';
         _isAuthenticated = false;
         _isLoading = false;
         notifyListeners();
