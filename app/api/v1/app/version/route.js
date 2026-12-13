@@ -2,29 +2,20 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
     try {
+        // Report the tracked release APK that Admin > Settings links to. Only use
+        // a local build artifact when no published APK is present.
         const candidatePaths = [
             path.join(process.cwd(), "public/downloads/student-app.apk"),
             path.join(process.cwd(), "mobile/build/app/outputs/flutter-apk/app-release.apk")
         ];
-
-        let filePath = null;
-        let newestMtime = -1;
-        let fileSize = 0;
-
-        for (const p of candidatePaths) {
-            if (fs.existsSync(p)) {
-                const stats = fs.statSync(p);
-                if (stats.mtimeMs > newestMtime) {
-                    newestMtime = stats.mtimeMs;
-                    filePath = p;
-                    fileSize = stats.size;
-                }
-            }
-        }
-
-        let mtimeMs = newestMtime > 0 ? Math.floor(newestMtime) : 0;
+        const filePath = candidatePaths.find((candidate) => fs.existsSync(candidate)) ?? null;
+        const fileStats = filePath ? fs.statSync(filePath) : null;
+        const fileSize = fileStats?.size ?? 0;
+        const mtimeMs = fileStats?.mtimeMs ? Math.floor(fileStats.mtimeMs) : 0;
 
         // Dynamically resolve version from mobile/pubspec.yaml if present
         let version = "0.1.0+11";

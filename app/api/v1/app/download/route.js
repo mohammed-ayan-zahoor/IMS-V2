@@ -2,25 +2,17 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req) {
     try {
+        // The tracked public APK is the release artifact shown in Admin > Settings.
+        // Prefer it over a potentially stale build output left on a VPS.
         const candidatePaths = [
             path.join(process.cwd(), "public/downloads/student-app.apk"),
             path.join(process.cwd(), "mobile/build/app/outputs/flutter-apk/app-release.apk")
         ];
-
-        let filePath = null;
-        let newestMtime = -1;
-
-        for (const p of candidatePaths) {
-            if (fs.existsSync(p)) {
-                const stats = fs.statSync(p);
-                if (stats.mtimeMs > newestMtime) {
-                    newestMtime = stats.mtimeMs;
-                    filePath = p;
-                }
-            }
-        }
+        const filePath = candidatePaths.find((candidate) => fs.existsSync(candidate)) ?? null;
 
         if (!filePath) {
             return NextResponse.json(
