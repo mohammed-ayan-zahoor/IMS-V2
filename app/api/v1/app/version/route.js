@@ -27,8 +27,8 @@ export async function GET() {
         let mtimeMs = newestMtime > 0 ? Math.floor(newestMtime) : 0;
 
         // Dynamically resolve version from mobile/pubspec.yaml if present
-        let version = "0.1.0+10";
-        let versionCode = 10;
+        let version = "0.1.0+11";
+        let versionCode = 11;
         try {
             const pubspecPath = path.join(process.cwd(), "mobile/pubspec.yaml");
             if (fs.existsSync(pubspecPath)) {
@@ -54,7 +54,7 @@ export async function GET() {
             fileSize: fileSize,
             fileSizeFormatted: `${sizeMb} MB`,
             downloadUrl: "/api/v1/app/download",
-            releaseNotes: "Latest student & teacher app with attendance sync, instant material uploads, and update fixes.",
+            releaseNotes: "School parent login now supports mobile number plus child letter, alongside email login.",
             forceUpdate: false,
         });
     } catch (error) {

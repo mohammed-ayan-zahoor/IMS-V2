@@ -11,10 +11,13 @@ class AppUpdateService {
 
   static const String _lastSeenBuildKey = 'last_seen_app_build_mtime';
   static const String _lastSeenVersionCodeKey = 'last_seen_app_version_code';
-  static const int currentVersionCode = 10;
+  static const int currentVersionCode = 11;
   static bool _hasCheckedThisSession = false;
 
-  Future<void> checkForUpdates(BuildContext context, {bool forceCheck = false}) async {
+  Future<void> checkForUpdates(
+    BuildContext context, {
+    bool forceCheck = false,
+  }) async {
     if (_hasCheckedThisSession && !forceCheck) return;
     _hasCheckedThisSession = true;
 
@@ -25,13 +28,17 @@ class AppUpdateService {
       final data = Map<String, dynamic>.from(response.data);
       final int serverVersionCode = data['versionCode'] ?? 1;
       final int serverLastModified = data['lastModified'] ?? 0;
-      final String releaseNotes = data['releaseNotes'] ?? 'A new version of the app is available.';
-      final String downloadUrl = data['downloadUrl'] ?? ApiEndpoints.appDownload;
+      final String releaseNotes =
+          data['releaseNotes'] ?? 'A new version of the app is available.';
+      final String downloadUrl =
+          data['downloadUrl'] ?? ApiEndpoints.appDownload;
       final bool forceUpdate = data['forceUpdate'] ?? false;
 
       const storage = FlutterSecureStorage();
       final storedVersionVal = await storage.read(key: _lastSeenVersionCodeKey);
-      final int acknowledgedVersionCode = storedVersionVal != null ? (int.tryParse(storedVersionVal) ?? 0) : 0;
+      final int acknowledgedVersionCode = storedVersionVal != null
+          ? (int.tryParse(storedVersionVal) ?? 0)
+          : 0;
 
       // Only prompt if server version code is strictly higher than currently installed app
       if (serverVersionCode <= currentVersionCode) {
@@ -74,7 +81,9 @@ class AppUpdateService {
             : '${ApiEndpoints.host}$downloadUrl';
 
         return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
           elevation: 8,
           child: Padding(
             padding: const EdgeInsets.all(24.0),
@@ -137,12 +146,21 @@ class AppUpdateService {
                         ),
                         onPressed: () async {
                           const storage = FlutterSecureStorage();
-                          await storage.write(key: _lastSeenBuildKey, value: serverMtime.toString());
-                          await storage.write(key: _lastSeenVersionCodeKey, value: serverVersionCode.toString());
-                          
+                          await storage.write(
+                            key: _lastSeenBuildKey,
+                            value: serverMtime.toString(),
+                          );
+                          await storage.write(
+                            key: _lastSeenVersionCodeKey,
+                            value: serverVersionCode.toString(),
+                          );
+
                           final uri = Uri.parse(fullDownloadUrl);
                           if (await canLaunchUrl(uri)) {
-                            await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.externalApplication,
+                            );
                           }
                           if (!forceUpdate && ctx.mounted) {
                             Navigator.of(ctx).pop();
@@ -164,8 +182,14 @@ class AppUpdateService {
                         onPressed: () async {
                           // Remember this acknowledged version so user isn't spammed
                           const storage = FlutterSecureStorage();
-                          await storage.write(key: _lastSeenBuildKey, value: serverMtime.toString());
-                          await storage.write(key: _lastSeenVersionCodeKey, value: serverVersionCode.toString());
+                          await storage.write(
+                            key: _lastSeenBuildKey,
+                            value: serverMtime.toString(),
+                          );
+                          await storage.write(
+                            key: _lastSeenVersionCodeKey,
+                            value: serverVersionCode.toString(),
+                          );
                           if (ctx.mounted) Navigator.of(ctx).pop();
                         },
                         child: Text(

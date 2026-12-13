@@ -35,13 +35,19 @@ class AuthProvider extends ChangeNotifier {
   String? get instituteLogo => institute?['logo']?.toString();
   String? get instituteCode => institute?['code']?.toString();
   String? get institutePrimaryColor => institute?['primaryColor']?.toString();
+  bool get isSchoolMobileLoginInstitute =>
+      const {'SVMSZ', 'SVZ2', 'SVMZ'}.contains(instituteCode?.toUpperCase());
 
   String get role => _user?['role']?.toString().toLowerCase() ?? '';
-  bool get isInstructor => role == 'instructor' || role == 'teacher' || role == 'staff';
+  bool get isInstructor =>
+      role == 'instructor' || role == 'teacher' || role == 'staff';
   bool get isStudent => role == 'student';
-  bool get needsSubscriptionPayment => _user?['needsSubscriptionPayment'] == true;
+  bool get needsSubscriptionPayment =>
+      _user?['needsSubscriptionPayment'] == true;
   Map<String, dynamic>? get accessSubscription =>
-      _user?['accessSubscription'] is Map ? Map<String, dynamic>.from(_user!['accessSubscription']) : null;
+      _user?['accessSubscription'] is Map
+      ? Map<String, dynamic>.from(_user!['accessSubscription'])
+      : null;
 
   bool hasPermission(String permission) {
     final perms = _user?['permissions'];
@@ -56,7 +62,9 @@ class AuthProvider extends ChangeNotifier {
     final defaultRoleName = isInstructor ? 'Instructor' : 'Student';
     if (u == null) return defaultRoleName;
     // 1. Direct name / displayName / fullName
-    final directName = (u['name'] ?? u['displayName'] ?? u['fullName'])?.toString().trim() ?? '';
+    final directName =
+        (u['name'] ?? u['displayName'] ?? u['fullName'])?.toString().trim() ??
+        '';
     if (directName.isNotEmpty &&
         directName.toLowerCase() != 'student' &&
         directName.toLowerCase() != 'instructor') {
@@ -98,10 +106,19 @@ class AuthProvider extends ChangeNotifier {
   String get userAvatar {
     final u = _user;
     if (u == null) return '';
-    return (u['image'] ?? u['avatar'] ?? u['picture'] ?? u['profile']?['avatarUrl'] ?? u['profile']?['avatar'] ?? u['profile']?['image'] ?? '').toString().trim();
+    return (u['image'] ??
+            u['avatar'] ??
+            u['picture'] ??
+            u['profile']?['avatarUrl'] ??
+            u['profile']?['avatar'] ??
+            u['profile']?['image'] ??
+            '')
+        .toString()
+        .trim();
   }
 
-  String get instituteType => institute?['type']?.toString().toUpperCase() ?? 'SCHOOL';
+  String get instituteType =>
+      institute?['type']?.toString().toUpperCase() ?? 'SCHOOL';
 
   String get instituteStructure {
     final s = institute?['structure'] ?? institute?['settings']?['structure'];
@@ -143,7 +160,6 @@ class AuthProvider extends ChangeNotifier {
     }
     return true;
   }
-
 
   /// Dynamic Portal Title (Header in Dashboard, Login, etc.)
   String get portalBadgeText {
@@ -194,8 +210,10 @@ class AuthProvider extends ChangeNotifier {
 
   /// Subtitle description under Materials
   String get materialsSubtitle {
-    if (isDegreeCollege) return 'Access semester lecture notes, lab manuals, and syllabus modules.';
-    if (isPuCollege) return 'Access PU subject notes, model question papers, and study guides.';
+    if (isDegreeCollege)
+      return 'Access semester lecture notes, lab manuals, and syllabus modules.';
+    if (isPuCollege)
+      return 'Access PU subject notes, model question papers, and study guides.';
     return 'Access notes, assignments, and reference videos for your courses.';
   }
 
@@ -249,26 +267,30 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Attendance regulations / eligibility message
-  String getAttendanceEligibilityMessage({required bool isEligible, required int classesNeeded, required int totalMarked}) {
+  String getAttendanceEligibilityMessage({
+    required bool isEligible,
+    required int classesNeeded,
+    required int totalMarked,
+  }) {
     if (isDegreeCollege) {
       return isEligible
           ? 'Your attendance meets the university requirement to appear for semester-end examinations.'
           : totalMarked > 0
-              ? 'University regulations mandate at least 75% attendance. Attend the next $classesNeeded consecutive classes to clear the shortage.'
-              : 'No sessions recorded yet for this semester.';
+          ? 'University regulations mandate at least 75% attendance. Attend the next $classesNeeded consecutive classes to clear the shortage.'
+          : 'No sessions recorded yet for this semester.';
     }
     if (isPuCollege) {
       return isEligible
           ? 'Your attendance meets the Pre-University Board requirement to appear for annual examinations.'
           : totalMarked > 0
-              ? 'PU Board regulations mandate at least 75% attendance. Attend the next $classesNeeded consecutive classes to clear the shortage.'
-              : 'No sessions recorded yet for this academic year.';
+          ? 'PU Board regulations mandate at least 75% attendance. Attend the next $classesNeeded consecutive classes to clear the shortage.'
+          : 'No sessions recorded yet for this academic year.';
     }
     return isEligible
         ? 'Your attendance is in good standing.'
         : totalMarked > 0
-            ? 'Attendance is below 75%. Please attend upcoming classes regularly.'
-            : 'No attendance records found.';
+        ? 'Attendance is below 75%. Please attend upcoming classes regularly.'
+        : 'No attendance records found.';
   }
 
   AuthProvider() {
@@ -344,7 +366,7 @@ class AuthProvider extends ChangeNotifier {
         if (_user?['institute'] != null && _user!['institute'] is Map) {
           _saveCachedInstitute(Map<String, dynamic>.from(_user!['institute']));
         }
-        
+
         final userId = _user?['id'] ?? _user?['_id'];
         if (userId != null) {
           NotificationService.instance.initializePusherBeams(userId.toString());
@@ -362,7 +384,9 @@ class AuthProvider extends ChangeNotifier {
         // Snappy, polished branded transition (1.2s minimum)
         const minSplashDurationMs = 1200;
         if (elapsedMs < minSplashDurationMs) {
-          await Future.delayed(Duration(milliseconds: minSplashDurationMs - elapsedMs));
+          await Future.delayed(
+            Duration(milliseconds: minSplashDurationMs - elapsedMs),
+          );
         }
         _isLoading = false;
       }
@@ -380,7 +404,11 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final success = await _apiClient.login(email, password, instituteCode: instituteCode ?? this.instituteCode);
+      final success = await _apiClient.login(
+        email,
+        password,
+        instituteCode: instituteCode ?? this.instituteCode,
+      );
       if (success) {
         final sessionData = await _apiClient.checkSession();
         _user = sessionData?['user'];
@@ -389,17 +417,18 @@ class AuthProvider extends ChangeNotifier {
         if (_user?['institute'] != null && _user!['institute'] is Map) {
           _saveCachedInstitute(Map<String, dynamic>.from(_user!['institute']));
         }
-        
+
         final userId = _user?['id'] ?? _user?['_id'];
         if (userId != null) {
           NotificationService.instance.initializePusherBeams(userId.toString());
         }
-        
+
         _isLoading = false;
         notifyListeners();
         return true;
       } else {
-        _errorMessage = 'Invalid credentials or institute code. Please try again.';
+        _errorMessage =
+            'Invalid credentials or institute code. Please try again.';
         _isAuthenticated = false;
         _isLoading = false;
         notifyListeners();
@@ -429,12 +458,15 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> updateAvatar(String newAvatarUrl) async {
     try {
-      final res = await _apiClient.post('/student/profile', data: {'avatarUrl': newAvatarUrl});
+      final res = await _apiClient.post(
+        '/student/profile',
+        data: {'avatarUrl': newAvatarUrl},
+      );
       if (res.statusCode == 200) {
         if (_user != null) {
           final updatedUser = Map<String, dynamic>.from(_user!);
-          final profile = updatedUser['profile'] is Map 
-              ? Map<String, dynamic>.from(updatedUser['profile']) 
+          final profile = updatedUser['profile'] is Map
+              ? Map<String, dynamic>.from(updatedUser['profile'])
               : <String, dynamic>{};
           profile['avatar'] = newAvatarUrl;
           updatedUser['profile'] = profile;
@@ -458,10 +490,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final res = await _apiClient.post(
         ApiEndpoints.changePassword,
-        data: {
-          'currentPassword': currentPassword,
-          'newPassword': newPassword,
-        },
+        data: {'currentPassword': currentPassword, 'newPassword': newPassword},
       );
 
       if (res.statusCode == 200) {
@@ -485,7 +514,10 @@ class AuthProvider extends ChangeNotifier {
       return (success: false, message: errMsg);
     } catch (e) {
       if (kDebugMode) print('Change password unexpected error: $e');
-      return (success: false, message: 'An unexpected error occurred. Please try again.');
+      return (
+        success: false,
+        message: 'An unexpected error occurred. Please try again.',
+      );
     }
   }
 }
