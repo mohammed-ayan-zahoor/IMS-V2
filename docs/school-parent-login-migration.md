@@ -38,7 +38,7 @@ If the plan is correct, apply the rollback:
 node scripts/rollback-school-parent-logins.js /path/to/SVZ2-parent-login-rollback-TIMESTAMP.json --apply
 ```
 
-The rollback disables username login, restores each account's pre-migration password hash and username fields, then restores the prior institute feature setting. It refuses to overwrite an account whose password or login fields changed after migration. If the migration was run multiple times, roll back snapshots newest to oldest. Keep each snapshot secure until verification is complete.
+The rollback disables username login, restores each account's pre-migration password hash and username fields, then restores the prior institute feature setting. If an account had no password hash before migration, rollback removes the hash that migration added. It refuses to overwrite an account whose password or login fields changed after migration. If the migration was run multiple times, roll back snapshots newest to oldest. Keep each snapshot secure until verification is complete.
 
 ## Safeguards and limits
 

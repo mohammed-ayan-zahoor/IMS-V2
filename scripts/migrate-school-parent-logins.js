@@ -75,15 +75,12 @@ function writeRollbackSnapshot(institute, mappings, newPasswordHashes) {
     accounts: mappings.map(({ student, username }) => ({
       studentId: String(student._id),
       appliedUsername: username,
-      appliedPasswordHash: newPasswordHashes.get(String(student._id)) || student.passwordHash,
-      previousPasswordHash: student.passwordHash,
+      appliedPasswordHash: newPasswordHashes.get(String(student._id)) || student.passwordHash || null,
+      previousPasswordHash: student.passwordHash || null,
       previousSchoolLoginUsername: student.schoolLoginUsername || null,
       previousSchoolLoginInstitute: student.schoolLoginInstitute ? String(student.schoolLoginInstitute) : null
     }))
   };
-  if (snapshot.accounts.some((account) => !account.previousPasswordHash)) {
-    throw new Error('Cannot create rollback snapshot because a student account has no existing password hash; no records changed');
-  }
   fs.writeFileSync(filePath, `${JSON.stringify(snapshot, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
   return filePath;
 }
@@ -211,7 +208,7 @@ async function main() {
     // Preserve the exact pre-migration credential hashes and login fields before any write.
     const newPasswordHashes = new Map();
     for (const row of mappings) {
-      if (!row.student.schoolLoginUsername) {
+      if (!row.student.schoolLoginUsername || !row.student.passwordHash) {
         newPasswordHashes.set(String(row.student._id), await bcrypt.hash('123456', 12));
       }
     }
@@ -224,7 +221,9 @@ async function main() {
         update: { $set: {
           schoolLoginInstitute: institute._id,
           schoolLoginUsername: row.username,
-          ...(row.student.schoolLoginUsername ? {} : { passwordHash: newPasswordHashes.get(String(row.student._id)) })
+          ...(!row.student.schoolLoginUsername || !row.student.passwordHash
+            ? { passwordHash: newPasswordHashes.get(String(row.student._id)) }
+            : {})
         } }
       }
     }));

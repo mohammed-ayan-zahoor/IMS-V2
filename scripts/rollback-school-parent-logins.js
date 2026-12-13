@@ -44,7 +44,10 @@ async function main() {
     throw new Error('Snapshot contains duplicate student IDs; no records changed');
   }
   for (const account of snapshot.accounts) {
-    if (!mongoose.isValidObjectId(account.studentId) || !account.previousPasswordHash || !account.appliedPasswordHash || !/^\d{10}[A-Z]$/.test(account.appliedUsername || '')) {
+    if (!mongoose.isValidObjectId(account.studentId)
+      || (account.previousPasswordHash != null && typeof account.previousPasswordHash !== 'string')
+      || !account.appliedPasswordHash
+      || !/^\d{10}[A-Z]$/.test(account.appliedUsername || '')) {
       throw new Error('Snapshot has incomplete account state; no records changed');
     }
   }
@@ -79,7 +82,9 @@ async function main() {
       const previousInstitute = nullable(account.previousSchoolLoginInstitute);
       const currentUsername = nullable(user.schoolLoginUsername);
       const previousUsername = nullable(account.previousSchoolLoginUsername);
-      const alreadyRestored = user.passwordHash === account.previousPasswordHash
+      const currentPasswordHash = user.passwordHash || null;
+      const previousPasswordHash = account.previousPasswordHash || null;
+      const alreadyRestored = currentPasswordHash === previousPasswordHash
         && currentInstitute === previousInstitute
         && currentUsername === previousUsername;
       if (alreadyRestored) continue;
@@ -107,13 +112,16 @@ async function main() {
 
     if (restore.length) {
       const operations = restore.map((account) => {
-        const set = { passwordHash: account.previousPasswordHash };
+        const set = {};
         const unset = {};
+        if (account.previousPasswordHash) set.passwordHash = account.previousPasswordHash;
+        else unset.passwordHash = '';
         if (account.previousSchoolLoginUsername) set.schoolLoginUsername = account.previousSchoolLoginUsername;
         else unset.schoolLoginUsername = '';
         if (account.previousSchoolLoginInstitute) set.schoolLoginInstitute = new mongoose.Types.ObjectId(account.previousSchoolLoginInstitute);
         else unset.schoolLoginInstitute = '';
-        const update = { $set: set };
+        const update = {};
+        if (Object.keys(set).length) update.$set = set;
         if (Object.keys(unset).length) update.$unset = unset;
         return { updateOne: { filter: { _id: new mongoose.Types.ObjectId(account.studentId), role: 'student', deletedAt: null }, update } };
       });
