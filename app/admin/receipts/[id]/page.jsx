@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, use, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { Loader2, Printer, MessageCircle, Send, Download } from "lucide-react";
 import Button from "@/components/ui/Button";
@@ -20,7 +21,18 @@ const calculateBalance = (fee) => {
 };
 
 export default function ReceiptPage({ params }) {
+    return (
+        <Suspense fallback={<div className="p-10 text-center text-slate-400">Loading receipt...</div>}>
+            <ReceiptPageContent params={params} />
+        </Suspense>
+    );
+}
+
+function ReceiptPageContent({ params }) {
     const { id } = use(params);
+    const searchParams = useSearchParams();
+    const installmentId = searchParams.get("installmentId");
+    const highlightId = searchParams.get("highlight");
     const toast = useToast();
     const [fee, setFee] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -207,18 +219,18 @@ export default function ReceiptPage({ params }) {
             <div className={`print-area max-w-4xl mx-auto ${template === 'compact' && isDualCopy ? 'print:max-w-none print:w-[210mm]' : ''}`}>
                 {template === 'compact' ? (
                     <div className={isDualCopy ? "flex flex-col gap-0 relative print:h-auto" : ""}>
-                        <CompactSlip fee={fee} />
+                        <CompactSlip fee={fee} installmentId={installmentId} highlightId={highlightId} />
                         {isDualCopy && (
                             <>
                                 <div className="hidden print:block absolute top-1/2 left-0 right-0 border-t-2 border-dashed border-slate-400 z-10 -translate-y-1/2">
                                     <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-3 text-[9px] text-slate-400 uppercase font-black tracking-[0.3em]">Cut Here</div>
                                 </div>
-                                <CompactSlip fee={fee} isCopy />
+                                <CompactSlip fee={fee} installmentId={installmentId} highlightId={highlightId} isCopy />
                             </>
                         )}
                     </div>
                 ) : (
-                    <ClassicReceipt fee={fee} />
+                    <ClassicReceipt fee={fee} installmentId={installmentId} highlightId={highlightId} />
                 )}
             </div>
 
@@ -255,10 +267,24 @@ export default function ReceiptPage({ params }) {
 
 // --- Layout Components ---
 
-function ClassicReceipt({ fee }) {
+function filterReceiptInstallments(fee, installmentId) {
+    const allPaid = (fee.installments || []).filter(i => i.status === 'paid');
+    if (!installmentId) return allPaid;
+    const target = allPaid.find(i => String(i._id) === String(installmentId));
+    if (!target) return allPaid;
+    if (target.receiptNumber) {
+        return allPaid.filter(i => i.receiptNumber === target.receiptNumber);
+    }
+    return [target];
+}
+
+function ClassicReceipt({ fee, installmentId, highlightId }) {
     const { student, batch, institute } = fee;
-    const installments = fee.installments || [];
-    const paidInstallments = installments.filter(i => i.status === 'paid');
+    const paidInstallments = filterReceiptInstallments(fee, installmentId);
+    const primaryInst = installmentId ? paidInstallments[0] : null;
+    const receiptNo = primaryInst?.receiptNumber || `#${fee._id.toString().slice(-8).toUpperCase()}`;
+    const receiptDate = primaryInst?.paidDate ? new Date(primaryInst.paidDate) : new Date();
+    const thisReceiptTotal = paidInstallments.reduce((s, i) => s + (i.amount || 0), 0);
 
     return (
         <div className="bg-white shadow-lg rounded-xl p-10 print:shadow-none print:p-12 card-receipt">
@@ -285,8 +311,9 @@ function ClassicReceipt({ fee }) {
                 </div>
                 <div className="text-right">
                     <h3 className="text-4xl font-black text-slate-800 uppercase tracking-widest mb-2">FEE RECEIPT</h3>
-                    <p className="text-sm font-bold text-slate-500">Date: {format(new Date(), "PP")}</p>
-                    <p className="text-sm text-slate-400">Ref: #{fee._id.toString().slice(-8).toUpperCase()}</p>
+                    <p className="text-base font-mono font-bold text-slate-900">Receipt No: {receiptNo}</p>
+                    <p className="text-sm font-bold text-slate-500 mt-1">Date: {format(receiptDate, "PP")}</p>
+                    <p className="text-xs text-slate-400">Fee Ref: #{fee._id.toString().slice(-8).toUpperCase()}</p>
                 </div>
             </div>
 
@@ -309,11 +336,21 @@ function ClassicReceipt({ fee }) {
             </div>
 
             <div className="mb-12">
-                <h4 className="text-sm font-bold text-slate-900 mb-4 border-l-4 border-premium-blue pl-3">Payment History</h4>
+                <div className="flex items-center justify-between mb-4">
+                    <h4 className="text-sm font-bold text-slate-900 border-l-4 border-premium-blue pl-3">
+                        {installmentId ? "Transaction Details" : "Payment History"}
+                    </h4>
+                    {installmentId && (
+                        <a href={`/admin/receipts/${fee._id}`} className="text-xs font-semibold text-blue-600 hover:underline print:hidden">
+                            View Full Fee Statement
+                        </a>
+                    )}
+                </div>
                 <table className="w-full text-sm">
                     <thead>
                         <tr className="border-b border-slate-200 text-slate-500 uppercase text-[10px] font-black tracking-widest">
-                            <th className="text-left py-3 pl-2">Date</th>
+                            <th className="text-left py-3 pl-2">Receipt No</th>
+                            <th className="text-left py-3">Date</th>
                             <th className="text-left py-3">Description</th>
                             <th className="text-left py-3">Mode</th>
                             <th className="text-left py-3">Reference</th>
@@ -322,8 +359,9 @@ function ClassicReceipt({ fee }) {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                         {paidInstallments.map((inst, i) => (
-                            <tr key={i}>
-                                <td className="py-3 pl-2 text-slate-700">{inst.paidDate ? format(new Date(inst.paidDate), "MMM d, yyyy") : "-"}</td>
+                            <tr key={inst._id || i} className={highlightId && String(inst._id) === String(highlightId) ? "bg-amber-50/80" : ""}>
+                                <td className="py-3 pl-2 font-mono text-xs font-bold text-slate-800">{inst.receiptNumber || "-"}</td>
+                                <td className="py-3 text-slate-700">{inst.paidDate ? format(new Date(inst.paidDate), "MMM d, yyyy") : "-"}</td>
                                 <td className="py-3 text-slate-900 font-medium">{inst.notes || `Installment #${i + 1}`}</td>
                                 <td className="py-3 text-slate-700 capitalize">{inst.paymentMethod || "Cash"}</td>
                                 <td className="py-3 text-slate-500 font-mono text-[10px]">{inst.transactionId || "-"}</td>
@@ -332,6 +370,11 @@ function ClassicReceipt({ fee }) {
                         ))}
                     </tbody>
                 </table>
+                {installmentId && (
+                    <div className="mt-3 text-right text-xs font-bold text-slate-700">
+                        Amount Received (This Receipt): {formatCurrency(thisReceiptTotal)}
+                    </div>
+                )}
             </div>
 
             <div className="flex justify-end border-t border-slate-200 pt-8">
@@ -366,9 +409,11 @@ function ClassicReceipt({ fee }) {
     );
 }
 
-function CompactSlip({ fee, isCopy = false }) {
+function CompactSlip({ fee, installmentId, highlightId, isCopy = false }) {
     const { student, batch, institute } = fee;
-    const paidInstallments = (fee.installments || []).filter(i => i.status === 'paid');
+    const paidInstallments = filterReceiptInstallments(fee, installmentId);
+    const primaryInst = installmentId ? paidInstallments[0] : null;
+    const receiptNo = primaryInst?.receiptNumber || `#${fee._id.toString().slice(-8).toUpperCase()}`;
 
     return (
         <div className={`bg-white shadow-md rounded-xl p-8 print:shadow-none print:rounded-none print:p-10 receipt-slip relative overflow-hidden flex flex-col justify-between`}>
@@ -397,7 +442,7 @@ function CompactSlip({ fee, isCopy = false }) {
                     </div>
                     <div className="text-right">
                         <span className="block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Fee Slip</span>
-                        <p className="text-[10px] font-bold text-slate-900 border-t border-slate-100 pt-1">#{fee._id.toString().slice(-8).toUpperCase()}</p>
+                        <p className="text-[11px] font-mono font-bold text-slate-900 border-t border-slate-100 pt-1">{receiptNo}</p>
                     </div>
                 </div>
 
@@ -420,8 +465,12 @@ function CompactSlip({ fee, isCopy = false }) {
                     <span className="text-[9px] font-black text-slate-400 uppercase block mb-2 underline decoration-premium-blue/30 underline-offset-4">Transaction History</span>
                     <div className="space-y-2">
                         {paidInstallments.map((inst, i) => (
-                            <div key={i} className="flex justify-between text-[11px] font-medium">
-                                <span className="text-slate-500">{inst.paidDate ? format(new Date(inst.paidDate), "MMM d, yyyy") : "-"} ({inst.paymentMethod || "Cash"})</span>                                <span className="text-slate-900 font-bold">{formatCurrency(inst.amount)}</span>
+                            <div key={inst._id || i} className={`flex justify-between text-[11px] font-medium px-1 rounded ${highlightId && String(inst._id) === String(highlightId) ? "bg-amber-50" : ""}`}>
+                                <span className="text-slate-500">
+                                    {inst.receiptNumber ? <span className="font-mono font-bold text-slate-700 mr-1.5">{inst.receiptNumber}</span> : null}
+                                    {inst.paidDate ? format(new Date(inst.paidDate), "MMM d, yyyy") : "-"} ({inst.paymentMethod || "Cash"})
+                                </span>
+                                <span className="text-slate-900 font-bold">{formatCurrency(inst.amount)}</span>
                             </div>
                         ))}
                     </div>

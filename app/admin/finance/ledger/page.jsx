@@ -476,12 +476,13 @@ export default function DayBookLedgerPage() {
                                         <th className="py-2.5 px-2">Method</th>
                                         <th className="py-2.5 px-2 text-right">Inflow (Cr)</th>
                                         <th className="py-2.5 px-2 text-right">Outflow (Dr)</th>
+                                        <th className="py-2.5 px-2 text-right">Receipt</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 text-sm">
                                     {filteredEntries.length === 0 ? (
                                         <tr>
-                                            <td colSpan={7} className="py-12 text-center text-slate-400 text-sm">
+                                            <td colSpan={8} className="py-12 text-center text-slate-400 text-sm">
                                                 No transactions found for this day and filter criteria.
                                             </td>
                                         </tr>
@@ -517,8 +518,10 @@ export default function DayBookLedgerPage() {
                                                         <div className="font-semibold text-slate-800 text-sm">
                                                             {e.party}
                                                         </div>
-                                                        {(e.reference || e.notes) && (
+                                                        {(e.receiptNumber || e.reference || e.notes) && (
                                                             <div className="text-xs text-slate-400 mt-0.5">
+                                                                {e.receiptNumber && <span className="font-mono font-semibold text-slate-600">{e.receiptNumber}</span>}
+                                                                {e.receiptNumber && (e.reference || e.notes) && <span> • </span>}
                                                                 {e.reference && <span>Ref: {e.reference}</span>}
                                                                 {e.reference && e.notes && <span> • </span>}
                                                                 {e.notes && <span>{e.notes}</span>}
@@ -544,6 +547,21 @@ export default function DayBookLedgerPage() {
                                                     {/* Outflow */}
                                                     <td className="py-3 px-2 text-right whitespace-nowrap font-bold text-sm text-rose-600">
                                                         {!isInflow ? `-₹${e.amount.toLocaleString()}` : "—"}
+                                                    </td>
+
+                                                    {/* Receipt */}
+                                                    <td className="py-3 px-2 text-right whitespace-nowrap">
+                                                        {e.feeId && e.installmentId ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => window.open(`/admin/receipts/${e.feeId}?installmentId=${e.installmentId}`, "_blank")}
+                                                                className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                                                            >
+                                                                Receipt
+                                                            </button>
+                                                        ) : (
+                                                            <span className="text-xs text-slate-300">—</span>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             );

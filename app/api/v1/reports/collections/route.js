@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
 import Fee from "@/models/Fee";
 import mongoose from "mongoose";
+import User from "@/models/User";
 import "@/models/User";
 import "@/models/Batch";
 
@@ -16,32 +17,56 @@ export async function GET(req) {
 
         await connectDB();
 
-        // Get pagination params from query string
+        // Get pagination & search params from query string
         const { searchParams } = new URL(req.url);
-        const page = parseInt(searchParams.get('page') || '1');
-        const limit = parseInt(searchParams.get('limit') || '100');
+        const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
+        const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') || '100')));
         const skip = (page - 1) * limit;
+        const search = (searchParams.get('search') || '').trim();
 
         const instituteId = session.user.institute?.id;
         if (!instituteId && session.user.role !== 'super_admin') {
             return NextResponse.json({ error: "Institute context missing" }, { status: 400 });
         }
 
+        const instituteObjId = instituteId ? new mongoose.Types.ObjectId(instituteId) : null;
+
         // Create query with proper ObjectId casting for aggregation if instituteId exists
         const matchQuery = {
             deletedAt: null,
-            ...(instituteId ? { institute: new mongoose.Types.ObjectId(instituteId) } : {})
+            ...(instituteObjId ? { institute: instituteObjId } : {})
         };
 
-        // Aggregation pipeline to:
-        // 1. Match fees by institute
-        // 2. Unwind installments to flatten them
-        // 3. Match only paid installments
-        // 4. Use $facet to get both paginated results and total count
+        let postUnwindSearchMatch = null;
+        if (search.length >= 2) {
+            const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const matchedUsers = await User.find({
+                ...(instituteObjId ? { institute: instituteObjId } : {}),
+                deletedAt: null,
+                role: 'student',
+                $or: [
+                    { enrollmentNumber: { $regex: escaped, $options: 'i' } },
+                    { 'profile.firstName': { $regex: escaped, $options: 'i' } },
+                    { 'profile.lastName': { $regex: escaped, $options: 'i' } }
+                ]
+            }).select('_id').limit(50).lean();
+            const matchedIds = matchedUsers.map(u => u._id);
+
+            const searchOr = [
+                { 'installments.receiptNumber': { $regex: escaped, $options: 'i' } },
+                { 'installments.transactionId': { $regex: escaped, $options: 'i' } },
+                ...(matchedIds.length > 0 ? [{ student: { $in: matchedIds } }] : [])
+            ];
+            // Filter Fee docs BEFORE $unwind using indexed fields
+            matchQuery.$or = searchOr;
+            postUnwindSearchMatch = { $or: searchOr };
+        }
+
+        // Aggregation pipeline: filter Fee docs -> unwind -> match paid -> facet
         const pipeline = [
             { $match: matchQuery },
             { $unwind: "$installments" },
-            { $match: { "installments.status": "paid" } },
+            { $match: { "installments.status": "paid", ...(postUnwindSearchMatch || {}) } },
             {
                 $facet: {
                     results: [
@@ -74,6 +99,8 @@ export async function GET(req) {
             amount: item.installments.amount,
             paidDate: item.installments.paidDate,
             method: item.installments.paymentMethod,
+            receiptNumber: item.installments.receiptNumber || null,
+            transactionId: item.installments.transactionId || null,
             collectedBy: item.installments.collectedBy || "System/Unknown",
             notes: item.installments.notes
         }));

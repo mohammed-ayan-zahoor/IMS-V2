@@ -2808,6 +2808,17 @@ export default function StudentDetailsPage({ params }) {
                                                                                     type="button"
                                                                                     onClick={(e) => {
                                                                                         e.stopPropagation();
+                                                                                        window.open(`/admin/receipts/${fee._id}?installmentId=${inst._id}`, '_blank');
+                                                                                    }}
+                                                                                    className="w-5 h-5 flex items-center justify-center rounded-md bg-white hover:bg-blue-50 text-slate-400 hover:text-blue-600 border border-emerald-200/80 hover:border-blue-300 shadow-2xs transition-all cursor-pointer"
+                                                                                    title={inst.receiptNumber ? `View Receipt (${inst.receiptNumber})` : "View Transaction Receipt"}
+                                                                                >
+                                                                                    <FileText size={11} />
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
                                                                                         openRevertPaymentModal(fee, inst, index + 1);
                                                                                     }}
                                                                                     className="w-5 h-5 flex items-center justify-center rounded-md bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-emerald-200/80 hover:border-rose-300 shadow-2xs transition-all cursor-pointer"
@@ -2835,8 +2846,9 @@ export default function StudentDetailsPage({ params }) {
                                                                                 : format(new Date(inst.dueDate), "MMM d")}
                                                                         </span>
                                                                     </div>
-                                                                    {isInstPaid && (inst.paymentMethod || inst.collectedBy) && (
-                                                                        <p className="mt-1 text-[9px] font-semibold text-emerald-800 flex items-center gap-1 truncate" title={`${inst.paymentMethod || 'Paid'}${inst.collectedBy ? ` via ${inst.collectedBy}` : ''}`}>
+                                                                    {isInstPaid && (inst.receiptNumber || inst.paymentMethod || inst.collectedBy) && (
+                                                                        <p className="mt-1 text-[9px] font-semibold text-emerald-800 flex items-center gap-1 truncate" title={`${inst.receiptNumber ? `${inst.receiptNumber} · ` : ''}${inst.paymentMethod || 'Paid'}${inst.collectedBy ? ` via ${inst.collectedBy}` : ''}`}>
+                                                                            {inst.receiptNumber && <span className="font-mono font-bold text-emerald-950">{inst.receiptNumber} •</span>}
                                                                             <span>{inst.paymentMethod || 'Paid'}</span>
                                                                             {inst.collectedBy && <span>• {inst.collectedBy}</span>}
                                                                         </p>
@@ -4266,6 +4278,7 @@ export default function StudentDetailsPage({ params }) {
                             type="date"
                             value={paymentData.date}
                             onChange={(e) => setPaymentData({ ...paymentData, date: e.target.value })}
+                            helperText={paymentData.date ? `Selected: ${format(new Date(`${paymentData.date}T12:00:00`), "dd MMM yyyy")}` : undefined}
                             required
                         />
                         <Input
@@ -4274,6 +4287,7 @@ export default function StudentDetailsPage({ params }) {
                             type="date"
                             value={paymentData.nextDueDate}
                             onChange={(e) => setPaymentData({ ...paymentData, nextDueDate: e.target.value })}
+                            helperText={paymentData.nextDueDate ? `Selected: ${format(new Date(`${paymentData.nextDueDate}T12:00:00`), "dd MMM yyyy")}` : undefined}
                             placeholder="For remaining balance"
                         />
                     </div>

@@ -323,26 +323,26 @@ export async function GET(req) {
             }
         }
 
-        const startOfToday = new Date();
-        startOfToday.setHours(0, 0, 0, 0);
+        const istNow = new Date(Date.now() + (5.5 * 60 + new Date().getTimezoneOffset()) * 60 * 1000);
+        const istDateStr = istNow.toISOString().slice(0, 10);
+        const startOfToday = new Date(`${istDateStr}T00:00:00.000+05:30`);
+        const endOfToday = new Date(`${istDateStr}T23:59:59.999+05:30`);
 
         const feesTodayPromise = isInstructor
             ? Promise.resolve([])
             : Fee.aggregate([
-                { $match: revenueQuery },
+                { $match: { ...revenueQuery, status: { $ne: "cancelled" } } },
                 { $unwind: "$installments" },
                 {
                     $match: {
                         "installments.status": "paid",
-                        "installments.paidDate": { $gte: startOfToday }
+                        "installments.paidDate": { $gte: startOfToday, $lte: endOfToday }
                     }
                 },
                 { $group: { _id: null, total: { $sum: "$installments.amount" } } }
             ]);
 
         const Attendance = (await import("@/models/Attendance")).default;
-        const endOfToday = new Date(startOfToday);
-        endOfToday.setHours(23, 59, 59, 999);
         const attendanceTodayPromise = (!isInstructor && instituteType !== 'VOCATIONAL')
             ? Attendance.aggregate([
                 { $match: { ...instituteQuery, date: { $gte: startOfToday, $lte: endOfToday } } },

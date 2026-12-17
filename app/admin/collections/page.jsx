@@ -1,7 +1,8 @@
 "use client";
 
 import * as XLSX from "xlsx";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
     History,
     Search,
@@ -32,6 +33,14 @@ import { useToast } from "@/contexts/ToastContext";
 import { cn } from "@/lib/utils";
 
 export default function CollectionsPage() {
+    return (
+        <Suspense fallback={<div className="p-10 text-center text-slate-400">Loading collections...</div>}>
+            <CollectionsPageContent />
+        </Suspense>
+    );
+}
+
+function CollectionsPageContent() {
     const toast = useToast();
     const [activeTab, setActiveTab] = useState("history"); // history, balances, transfers
     
@@ -42,7 +51,9 @@ export default function CollectionsPage() {
     const [loading, setLoading] = useState(true);
     
     // UI States
-    const [search, setSearch] = useState("");
+    const searchParams = useSearchParams();
+    const highlightId = searchParams.get("highlight");
+    const [search, setSearch] = useState(() => searchParams.get("q") || "");
     const [filterPerson, setFilterPerson] = useState("all");
     const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
     const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
@@ -61,6 +72,34 @@ export default function CollectionsPage() {
     useEffect(() => {
         fetchAllData();
     }, []);
+
+    // Debounced server-side search for receipt no / txn ID / student across full history
+    useEffect(() => {
+        const q = search.trim();
+        if (q.length > 0 && q.length < 2) return;
+        const timer = setTimeout(async () => {
+            try {
+                const url = q.length >= 2
+                    ? `/api/v1/reports/collections?search=${encodeURIComponent(q)}&limit=100`
+                    : `/api/v1/reports/collections?limit=100`;
+                const res = await fetch(url);
+                if (res.ok) {
+                    const data = await res.json();
+                    setCollections(data.collections || []);
+                }
+            } catch (err) {
+                console.error("Search collections error:", err);
+            }
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    // Auto-scroll to highlighted transaction when navigated via ?highlight=<installmentId>
+    useEffect(() => {
+        if (!highlightId || loading) return;
+        const el = document.getElementById(`txn-${highlightId}`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, [highlightId, loading, collections]);
 
     const fetchAllData = async () => {
         try {
@@ -164,13 +203,15 @@ export default function CollectionsPage() {
 
         // 2. Collection History Sheet
         const historyData = collections.map(item => ({
+            "Receipt No": item.receiptNumber || "N/A",
             "Date": format(new Date(item.paidDate), "yyyy-MM-dd HH:mm"),
             "Student Name": item.student?.fullName,
             "Enrollment No": item.student?.enrollmentNumber,
             "Batch": item.batch?.name,
             "Collected By": item.collectedBy,
             "Amount (₹)": item.amount,
-            "Method": item.method
+            "Method": item.method,
+            "Transaction Ref": item.transactionId || ""
         }));
         const historySheet = XLSX.utils.json_to_sheet(historyData);
         XLSX.utils.book_append_sheet(workbook, historySheet, "Collection History");
@@ -197,9 +238,12 @@ export default function CollectionsPage() {
     const uniqueCollectors = ["all", ...new Set(collections.map(c => c.collectedBy))];
 
     const filteredCollections = collections.filter(c => {
-        const matchesSearch =
-            c.student?.fullName?.toLowerCase().includes(search.toLowerCase()) ||
-            c.student?.enrollmentNumber?.toLowerCase().includes(search.toLowerCase());
+        const q = search.toLowerCase();
+        const matchesSearch = !q ||
+            c.student?.fullName?.toLowerCase().includes(q) ||
+            c.student?.enrollmentNumber?.toLowerCase().includes(q) ||
+            c.receiptNumber?.toLowerCase().includes(q) ||
+            c.transactionId?.toLowerCase().includes(q);
         const matchesPerson = filterPerson === "all" || c.collectedBy === filterPerson;
         return matchesSearch && matchesPerson;
     });
@@ -285,7 +329,7 @@ export default function CollectionsPage() {
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
                                 <input
                                     type="text"
-                                    placeholder="Search student or enrollment no..."
+                                    placeholder="Search receipt no, txn ref, student or enrollment no..."
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-premium-blue outline-none text-sm transition-all bg-white"
@@ -316,6 +360,7 @@ export default function CollectionsPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-white border-b border-slate-200/80 text-xs font-semibold text-slate-400">
+                                                <th className="px-6 py-3.5 uppercase tracking-wider">Receipt No</th>
                                                 <th className="px-6 py-3.5 uppercase tracking-wider">Date</th>
                                                 <th className="px-6 py-3.5 uppercase tracking-wider">Student & Batch</th>
                                                 <th className="px-6 py-3.5 uppercase tracking-wider">Collected By</th>
@@ -326,7 +371,23 @@ export default function CollectionsPage() {
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
                                             {filteredCollections.map((item) => (
-                                                <tr key={item._id} className="hover:bg-slate-50/50 transition-colors">
+                                                <tr
+                                                    key={item._id}
+                                                    id={`txn-${item._id}`}
+                                                    className={cn(
+                                                        "hover:bg-slate-50/50 transition-colors",
+                                                        highlightId && String(item._id) === String(highlightId) && "bg-amber-50/90 ring-2 ring-inset ring-amber-400"
+                                                    )}
+                                                >
+                                                    <td className="px-6 py-4 whitespace-nowrap">
+                                                        {item.receiptNumber ? (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-mono text-xs font-bold">
+                                                                {item.receiptNumber}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-xs text-slate-400">-</span>
+                                                        )}
+                                                    </td>
                                                     <td className="px-6 py-4">
                                                         <p className="text-sm font-semibold text-slate-900">{format(new Date(item.paidDate), "dd MMM yyyy")}</p>
                                                         <p className="text-xs text-slate-400 font-medium">{format(new Date(item.paidDate), "hh:mm a")}</p>
@@ -351,7 +412,7 @@ export default function CollectionsPage() {
                                                     </td>
                                                     <td className="px-6 py-4 text-right">
                                                         <button
-                                                            onClick={() => window.open(`/admin/receipts/${item.feeId}`, '_blank')}
+                                                            onClick={() => window.open(`/admin/receipts/${item.feeId}?installmentId=${item._id}`, '_blank')}
                                                             className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50/80 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-blue-100"
                                                         >
                                                             <FileText size={14} />

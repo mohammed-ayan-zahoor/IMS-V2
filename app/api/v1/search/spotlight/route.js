@@ -138,25 +138,29 @@ export async function GET(req) {
                 return NextResponse.json({ results: items });
             }
             if (filterMode === "receipt") {
-                const fees = await Fee.find(tenantFilter)
-                    .select("receiptNo invoiceNumber finalAmount paidAmount status student")
-                    .populate("student", "profile email")
+                const fees = await Fee.find({ ...tenantFilter, "installments.status": "paid" })
+                    .select("installments paidAmount status student")
+                    .populate("student", "profile email enrollmentNumber")
+                    .sort({ updatedAt: -1 })
                     .limit(limit)
                     .lean();
-                const items = fees.map(f => {
-                    const rNum = f.receiptNo || f.invoiceNumber || "Receipt";
+                const items = [];
+                for (const f of fees) {
+                    const paidInst = [...(f.installments || [])].reverse().find(i => i.status === "paid");
+                    if (!paidInst) continue;
+                    const rNum = paidInst.receiptNumber || paidInst.transactionId || `#${f._id.toString().slice(-8).toUpperCase()}`;
                     const studentName = f.student ? `${f.student.profile?.firstName || ""} ${f.student.profile?.lastName || ""}`.trim() : "";
-                    const amount = f.paidAmount != null ? `₹${f.paidAmount.toLocaleString("en-IN")}` : "";
-                    return {
-                        id: `fee-${f._id}`,
+                    const amount = `₹${(paidInst.amount || 0).toLocaleString("en-IN")}`;
+                    items.push({
+                        id: `fee-${f._id}-${paidInst._id}`,
                         type: "receipt",
-                        title: `Receipt #${rNum} · ${amount}`,
-                        metadata: `${studentName ? `Paid by ${studentName} · ` : ""}${f.status.toUpperCase()} · Fee`,
+                        title: `${rNum} · ${amount}`,
+                        metadata: `${studentName ? `${studentName} · ` : ""}${(paidInst.paymentMethod || "fee").toUpperCase()} · Receipt`,
                         icon: "receipt",
-                        url: `/admin/receipts/${f._id}`
-                    };
-                });
-                return NextResponse.json({ results: items });
+                        url: `/admin/receipts/${f._id}?installmentId=${paidInst._id}`
+                    });
+                }
+                return NextResponse.json({ results: items.slice(0, limit) });
             }
 
             const defaults = [
@@ -324,32 +328,39 @@ export async function GET(req) {
 
         // 5. Search Fee Receipts (if mode is all or receipt)
         if (filterMode === "all" || filterMode === "receipt") {
+            const rx = new RegExp(escaped, "i");
             const feeFilter = {
                 ...tenantFilter,
                 $or: [
-                    { receiptNo: { $regex: escaped, $options: "i" } },
-                    { invoiceNumber: { $regex: escaped, $options: "i" } }
+                    { "installments.receiptNumber": rx },
+                    { "installments.transactionId": rx }
                 ]
             };
 
             const fees = await Fee.find(feeFilter)
-                .select("receiptNo invoiceNumber finalAmount paidAmount status student")
-                .populate("student", "profile email")
-                .limit(3)
+                .select("installments paidAmount status student")
+                .populate("student", "profile email enrollmentNumber")
+                .limit(5)
                 .lean();
 
             for (const f of fees) {
-                const rNum = f.receiptNo || f.invoiceNumber || "Receipt";
-                const studentName = f.student ? `${f.student.profile?.firstName || ""} ${f.student.profile?.lastName || ""}`.trim() : "";
-                const amount = f.paidAmount != null ? `₹${f.paidAmount.toLocaleString("en-IN")}` : "";
-                results.push({
-                    id: `fee-${f._id}`,
-                    type: "receipt",
-                    title: `Receipt #${rNum} · ${amount}`,
-                    metadata: `${studentName ? `Paid by ${studentName} · ` : ""}${f.status.toUpperCase()} · Fee`,
-                    icon: "receipt",
-                    url: `/admin/receipts/${f._id}`
-                });
+                const matchingInsts = (f.installments || []).filter(i =>
+                    i.status === "paid" &&
+                    (rx.test(i.receiptNumber || "") || rx.test(i.transactionId || ""))
+                );
+                for (const inst of matchingInsts.slice(0, 2)) {
+                    const rNum = inst.receiptNumber || inst.transactionId || `#${f._id.toString().slice(-8).toUpperCase()}`;
+                    const studentName = f.student ? `${f.student.profile?.firstName || ""} ${f.student.profile?.lastName || ""}`.trim() : "";
+                    const amount = `₹${(inst.amount || 0).toLocaleString("en-IN")}`;
+                    results.push({
+                        id: `fee-${f._id}-${inst._id}`,
+                        type: "receipt",
+                        title: `${rNum} · ${amount}`,
+                        metadata: `${studentName ? `${studentName} · ` : ""}${(inst.paymentMethod || "fee").toUpperCase()} · Receipt`,
+                        icon: "receipt",
+                        url: `/admin/receipts/${f._id}?installmentId=${inst._id}`
+                    });
+                }
             }
         }
 

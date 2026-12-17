@@ -4,6 +4,7 @@ import Institute from '@/models/Institute';
 import Batch from '@/models/Batch';
 import User from '@/models/User';
 import Collector from '@/models/Collector';
+import Counter from '@/models/Counter';
 import { createAuditLog } from './auditService';
 import { connectDB } from '@/lib/mongodb';
 import HostelAllotment from '@/models/HostelAllotment';
@@ -11,6 +12,17 @@ import { clearDashboardCache } from '@/lib/dashboardCache';
 
 // Ensure we have the model
 const FeeDb = Fee;
+
+const generateReceiptNumber = async (instituteId, paidDate) => {
+    const d = paidDate ? new Date(paidDate) : new Date();
+    const year = isNaN(d.getTime()) ? new Date().getFullYear() : d.getFullYear();
+    const counter = await Counter.findByIdAndUpdate(
+        `receipt_${instituteId}_${year}`,
+        { $inc: { seq: 1 } },
+        { new: true, upsert: true }
+    );
+    return `REC-${year}-${String(counter.seq).padStart(4, '0')}`;
+};
 
 // Helper to safely get student name
 const getStudentName = (student) => {
@@ -882,10 +894,14 @@ export class FeeService {
             if (!installment) throw new Error("Installment not found");
             if (installment.status === 'paid') throw new Error("Installment is already paid");
 
+            const paidAt = resolvePaymentDate(paymentDetails.date);
+            const receiptNumber = await generateReceiptNumber(fee.institute, paidAt);
+
             installment.status = 'paid';
-            installment.paidDate = resolvePaymentDate(paymentDetails.date);
+            installment.paidDate = paidAt;
             installment.paymentMethod = paymentDetails.method;
             installment.transactionId = paymentDetails.transactionId;
+            installment.receiptNumber = receiptNumber;
             installment.collectedBy = paymentDetails.collectedBy;
             installment.notes = paymentDetails.notes;
 
@@ -909,6 +925,7 @@ export class FeeService {
             details = {
                 name: getStudentName(fee.student),
                 installmentId: installment._id?.toString() || installmentId,
+                receiptNumber,
                 amount: savedAmount
             };
         }
@@ -926,14 +943,18 @@ export class FeeService {
 
             // If we have 0 installments (Initial state):
             if (!fee.installments || fee.installments.length === 0) {
+                const paidAt = resolvePaymentDate(paymentDetails.date);
+                const receiptNumber = await generateReceiptNumber(fee.institute, paidAt);
+
                 // Create one PAID installment for this amount
                 fee.installments.push({
                     amount: amountToPay,
-                    dueDate: resolvePaymentDate(paymentDetails.date),
+                    dueDate: paidAt,
                     status: 'paid',
-                    paidDate: resolvePaymentDate(paymentDetails.date),
+                    paidDate: paidAt,
                     paymentMethod: paymentDetails.method,
                     transactionId: paymentDetails.transactionId,
+                    receiptNumber,
                     collectedBy: paymentDetails.collectedBy,
                     notes: paymentDetails.notes
                 });
@@ -954,6 +975,7 @@ export class FeeService {
                 details = {
                     name: getStudentName(fee.student),
                     type: 'ad-hoc',
+                    receiptNumber,
                     amount: amountToPay,
                     balanceCreated: balance
                 };
@@ -965,6 +987,14 @@ export class FeeService {
 
                 if (pendingInstallments.length === 0) throw new Error("No pending installments to pay");
 
+                const totalPending = pendingInstallments.reduce((sum, i) => sum + (i.amount || 0), 0);
+                if (amountToPay > totalPending + 0.01) {
+                    throw new Error(`Payment amount (₹${amountToPay.toLocaleString()}) exceeds the total outstanding balance of the fee (₹${totalPending.toLocaleString()}).`);
+                }
+
+                const paidAt = resolvePaymentDate(paymentDetails.date);
+                const receiptNumber = await generateReceiptNumber(fee.institute, paidAt);
+
                 // Apply a complete Waterfall Payment Algorithm across pending installments
                 for (let i = 0; i < pendingInstallments.length; i++) {
                     if (remaining <= 0.01) break;
@@ -975,9 +1005,10 @@ export class FeeService {
                         // The remaining amount covers this entire installment (or extremely close to it)
                         const paidAmount = current.amount;
                         current.status = 'paid';
-                        current.paidDate = resolvePaymentDate(paymentDetails.date);
+                        current.paidDate = paidAt;
                         current.paymentMethod = paymentDetails.method;
                         current.transactionId = paymentDetails.transactionId;
+                        current.receiptNumber = receiptNumber;
                         current.collectedBy = paymentDetails.collectedBy;
                         current.notes = paymentDetails.notes;
                         
@@ -1002,9 +1033,10 @@ export class FeeService {
                             amount: paidPart,
                             dueDate: current.dueDate,
                             status: 'paid',
-                            paidDate: resolvePaymentDate(paymentDetails.date),
+                            paidDate: paidAt,
                             paymentMethod: paymentDetails.method,
                             transactionId: paymentDetails.transactionId,
+                            receiptNumber,
                             collectedBy: paymentDetails.collectedBy,
                             notes: paymentDetails.notes
                         };
@@ -1023,6 +1055,7 @@ export class FeeService {
                 details = {
                     name: getStudentName(fee.student),
                     type: 'waterfall',
+                    receiptNumber,
                     amount: amountToPay
                 };
             }
@@ -1110,6 +1143,7 @@ export class FeeService {
         const revertedAmount = installment.amount;
         const previousPaymentMethod = installment.paymentMethod;
         const previousTransactionId = installment.transactionId;
+        const previousReceiptNumber = installment.receiptNumber;
         const collectedBy = installment.collectedBy;
         const penaltyReverted = installment.penaltyPaid || 0;
         const previousPaidDate = installment.paidDate;
@@ -1120,13 +1154,15 @@ export class FeeService {
         installment.paidDate = undefined;
         installment.paymentMethod = undefined;
         installment.transactionId = undefined;
+        installment.receiptNumber = undefined;
         installment.collectedBy = undefined;
 
         // Stamp audit note so history is preserved
         const revertTimestamp = new Date().toLocaleDateString('en-IN', {
             day: '2-digit', month: 'short', year: 'numeric'
         });
-        const revertStamp = `[Payment of ₹${revertedAmount.toLocaleString('en-IN')} reverted on ${revertTimestamp}${reason ? `: ${reason}` : ''}]`;
+        const receiptNote = previousReceiptNumber ? ` / Receipt ${previousReceiptNumber}` : '';
+        const revertStamp = `[Payment of ₹${revertedAmount.toLocaleString('en-IN')}${receiptNote} reverted on ${revertTimestamp}${reason ? `: ${reason}` : ''}]`;
         installment.notes = installment.notes ? `${installment.notes} | ${revertStamp}` : revertStamp;
 
         if (penaltyReverted > 0) {
@@ -1174,6 +1210,7 @@ export class FeeService {
                 amount: revertedAmount,
                 paymentMethod: previousPaymentMethod,
                 transactionId: previousTransactionId,
+                receiptNumber: previousReceiptNumber,
                 collectedBy,
                 paidDate: previousPaidDate,
                 reason: reason || 'Manual fee entry deletion',

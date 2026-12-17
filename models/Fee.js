@@ -15,6 +15,7 @@ const InstallmentSchema = new Schema({
         enum: ['cash', 'card', 'upi', 'bank_transfer', 'cheque']
     },
     transactionId: String,
+    receiptNumber: { type: String, trim: true },
     collectedBy: String,
     notes: String,
     voiceReminderSentAt: Date,
@@ -113,6 +114,14 @@ FeeSchema.index(
             feePreset: { $exists: true } 
         } 
     }
+);
+FeeSchema.index(
+    { institute: 1, 'installments.receiptNumber': 1 },
+    { partialFilterExpression: { deletedAt: null, 'installments.receiptNumber': { $exists: true } } }
+);
+FeeSchema.index(
+    { institute: 1, 'installments.transactionId': 1 },
+    { partialFilterExpression: { deletedAt: null, 'installments.transactionId': { $exists: true } } }
 );
 // Pre-save hook to calculate balances
 FeeSchema.pre('save', async function () {
